@@ -1,0 +1,33 @@
+# Rust, Tauri and local tooling
+/target/
+src-tauri/target/
+src-tauri/gen/
+.tools/
+node_modules/
+dist/
+*.log
+*.pdb
+*.exe
+*.msi
+*.dmg
+*.app/
+*.zip
+
+# Local data, signing credentials and unused prototype artwork
+config.json
+config.json.tmp
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+/src-tauri/icons/battery-source.svg
+
+# Editors and OS metadata
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="0.54" y2="1">
+      <stop stop-color="#334863"/>
+      <stop offset=".54" stop-color="#1A293D"/>
+      <stop offset="1" stop-color="#0B1423"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".28" y1="0" x2=".72" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity=".58"/>
+      <stop offset=".53" stop-color="#B6DAFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#95BCD8" stop-opacity=".27"/>
+    </linearGradient>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#5EE9BE"/>
+      <stop offset=".68" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#29C692"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#base)"/>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="none" stroke="url(#edge)" stroke-width="2"/>
+  <g fill="#FFF">
+    <path fill-rule="evenodd" d="M66 72H178Q202 72 202 96V160Q202 184 178 184H66Q42 184 42 160V96Q42 72 66 72ZM66 85Q55 85 55 96V160Q55 171 66 171H178Q189 171 189 160V96Q189 85 178 85Z"/>
+    <path d="M209 107Q222 108 222 121V135Q222 148 209 149Z"/>
+  </g>
+  <rect x="66" y="96" width="88" height="64" rx="6" fill="url(#fill)"/>
+</svg>
