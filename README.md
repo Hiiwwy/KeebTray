@@ -2,117 +2,69 @@
 
 <p align="center"><img src="src-tauri/icons/icon.png" width="80" alt="KeebTray"></p>
 <h1 align="center">KeebTray</h1>
-<p align="center">A lightweight Liquid Glass tray companion for wireless mechanical keyboards.</p>
-
-<p align="center">
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-16845b"></a>
-  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
-  <img alt="Tauri v2 and Rust" src="https://img.shields.io/badge/Tauri-v2%20%2B%20Rust-263448">
-</p>
+<p align="center">See your keyboard’s battery level in the Windows taskbar and get a reminder when it’s time to charge.</p>
+<p align="center"><a href="https://github.com/Hiiwwy/KeebTray/releases/latest"><strong>Download KeebTray</strong></a> · Windows 10 and 11 (64-bit)</p>
 
 | Dark | Light |
 | :---: | :---: |
-| ![Dark flyout](docs/screenshots/en-home-dark.png) | ![Light flyout](docs/screenshots/en-home-light.png) |
+| ![Dark panel](docs/screenshots/en-home-dark.png) | ![Light panel](docs/screenshots/en-home-light.png) |
 
-Captured on Windows 11 in demo mode. The scene picker is hidden in release builds.
+Click the battery icon in the system tray to see how much charge you have left and whether you’re using 2.4G, Bluetooth or USB. You can keep an eye on up to three keyboards at once.
 
-## What you can do
+KeebTray works with Magic-XKBD Gazell keyboards and receivers. It can also show battery levels for Bluetooth LE keyboards that report them. If the receiver is plugged in but the keyboard is offline, you’ll see **Standby**. With the panel closed, KeebTray pauses 2.4G battery checks when you’re idle so the keyboard can sleep.
 
-- **Check battery at a glance.** The emerald tray gauge adapts to the taskbar theme. Amber and red mark low and critical levels. Click for the translucent Windows 11 panel, with a solid fallback on older systems.
-- **Monitor up to three keyboards** over 2.4G Gazell, Bluetooth LE and USB. KeebTray automatically detects connected, paired BLE keyboards. A plugged-in receiver alone shows standby.
-- **Let the keyboard sleep.** With the panel hidden, KeebTray pauses automatic 2.4G battery checks during inactivity so the keyboard can enter light and deep sleep.
-- **Pair a Gazell receiver** even before registering a keyboard. The local address book learns model names and keeps your aliases. KeebTray reads the binding back after the receiver restarts.
-- **Open [Vial Web](https://vial.rocks)** in one click. KeebTray stops polling and releases its HID handles before launching the browser.
-- **Switch between English and Simplified Chinese.** Auto follows the system UI language, using English outside Chinese locales.
+## Which file should I download?
 
-The portable ZIP is about **1.8 MiB**. Rust, Tauri v2 and plain HTML, CSS and ES modules use the system WebView2 runtime. No Electron, Node.js or frontend build step is required.
+Pick one file from the [latest release](https://github.com/Hiiwwy/KeebTray/releases/latest).
 
-## Download for Windows x64
+- **Installer** (`*-setup.exe`) is the best choice if you want Windows notifications when your battery runs low.
+- **Portable** (`*-portable.zip`) runs without installation. Extract the ZIP and open `keebtray.exe`. Keep `WebView2Loader.dll` in the same folder.
 
-Open [**Releases**](https://github.com/Hiiwwy/KeebTray/releases) on this repository's GitHub page and choose a Windows 10 or 11 build.
+Windows may show a warning the first time you open KeebTray because the app is unsigned. Download it from the release page above. You can check the file against `SHA256SUMS.txt` on the same page.
 
-| Download | When to choose it |
-| --- | --- |
-| **Installer** · `*-setup.exe` | Recommended for [Windows low-battery notifications](https://v2.tauri.app/plugin/notification/). Run the NSIS installer. |
-| **Portable** · `*-portable.zip` | Extract the entire archive and run `keebtray.exe`. Keep `WebView2Loader.dll` beside it if included. |
+## Getting started
 
-These builds are unsigned. If [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) warns on first launch, check the release tag and its [**Actions → Release**](https://github.com/Hiiwwy/KeebTray/actions/workflows/release.yml) build log. Compare `Get-FileHash .\your-download.zip -Algorithm SHA256` in PowerShell with `SHA256SUMS.txt` from the same release, substituting the actual filename. Only if you trust the download and the hashes match, choose **More info → Run anyway** when available.
+Connect your keyboard and click the battery icon in the system tray. By default, KeebTray alerts you at **20%** and **10%**. Click the gear and open **General** to change those levels, start KeebTray with Windows or switch between English and Simplified Chinese.
 
-**Upgrading from 0.2.x** · Quit the old app first. If `%APPDATA%\io.keebtray.app\config.json` is missing, KeebTray imports the previous settings and address book once, leaving the original intact. Startup registration is specific to the application. Check **Startup** after upgrading and disable the previous startup entry if needed.
+**Bluetooth keyboards** appear automatically once you pair and connect them in Windows. If yours is missing, select it under **Settings → General → Bluetooth** and click **Save**.
 
-## First connection
+**Kraze65 and the Magic-XKBD Gazell Receiver** are recognized out of the box. For another compatible model, plug the keyboard or receiver into USB and choose **Settings → Models → Read**. Check the name and type, then click **Add**. If a receiver shows up as a keyboard, click **Keyboard** next to its name and change it to **Receiver**.
 
-Click the battery icon to toggle the panel. Right-click for pairing, startup and quit. Launch with `--background` to start with the panel hidden. The default alert thresholds are **20%** and **10%**.
-
-| Three devices | Pairing |
+| General settings | Adding or editing a model |
 | :---: | :---: |
-| ![Three keyboard connections](docs/screenshots/en-triple-dark.png) | ![Pair an unregistered keyboard](docs/screenshots/en-pair-dark.png) |
+| ![Bluetooth devices and battery alerts](docs/screenshots/en-general-light.png) | ![Keyboard and receiver models](docs/screenshots/en-models-dark.png) |
 
-1. **Add a model.** Kraze65 (`584C:65A5`) and the Magic-XKBD Gazell Receiver (`0833:0220`) are built in. Connect another compatible wired keyboard or receiver via USB. Select **Settings → Models → Read**, check the type, name and VID/PID, then select **Add**. You can choose the type before or after reading. To correct a saved model, click **Keyboard** or **Receiver** beside its name. Changes save immediately. Register receivers before pairing.
-2. **Pair if needed.** Switch the keyboard to wired mode and leave only the target receiver of that model plugged in. Select **Pair Receiver → Read Both**. Check the ID endings before choosing **Bind Receiver**. **Binding replaces the receiver's address.** Only use compatible Gazell firmware. Wait for restart verification. If it times out, read both IDs again before attempting another write.
-3. **Name your keyboard.** Double-click the 2.4G name, edit it and press Enter. Automatic detection keeps the alias.
-4. **Remap keys.** Select **Open Vial**. When finished, disconnect the web device or close the tab, then select **Resume Monitoring** from the panel or tray.
+Some keyboards only show **Connected** over USB. Battery and signal readings depend on the [keyboard and receiver firmware](docs/firmware-telemetry-protocol.md) (in Chinese).
 
-| General | Models |
+## Pairing a Gazell receiver
+
+If you can already type over 2.4G, skip this step. **Pairing replaces the receiver’s existing binding.**
+
+1. Switch the keyboard to wired mode and connect it with a USB cable. Plug in only the receiver you want to pair. Add the receiver model first if needed. You can pair the keyboard without adding its model.
+2. Click **Pair Receiver → Read Both**. Check the devices and the last digits of each address, then click **Bind Receiver**.
+3. Wait for the receiver to restart. KeebTray checks the pairing automatically. If it times out, read both addresses again before trying another write.
+
+| Multiple keyboards | Receiver pairing |
 | :---: | :---: |
-| ![Language and BLE detection](docs/screenshots/en-general-light.png) | ![Built-in and custom models](docs/screenshots/en-models-dark.png) |
+| ![Three connected keyboards](docs/screenshots/en-triple-dark.png) | ![Reading the keyboard and receiver addresses](docs/screenshots/en-pair-dark.png) |
 
-Under **Settings → General**, select individual Bluetooth devices if auto-detection misses a keyboard. Choose **Auto**, **ZH** or **EN** under **Language**, then **Save**. The panel and tray update immediately. Model changes save automatically.
+Have two keyboards of the same model? Double-click a 2.4G keyboard’s name, type something like “Home” or “Office” and press Enter.
 
-USB can show **Connected** without a battery reading. Wireless battery and signal availability depend on firmware. See the [firmware protocol and extension proposal](docs/firmware-telemetry-protocol.md) (Chinese).
+## Remapping keys with Vial
 
-## USB firmware updates in v0.4.1
+Click **Open Vial**. KeebTray pauses monitoring so [Vial Web](https://vial.rocks) can connect to the keyboard. When you’re done, disconnect the keyboard in Vial or close the tab, then click **Resume Monitoring** in KeebTray.
 
-Open **Settings → Firmware** or **Flash Firmware** in the tray. Disconnect other bootloaders. For a verified wired keyboard, confirm **Enter Bootloader** and hold the indicated matrix keys if locked. If wired identity cannot be established, follow the board's physical bootloader procedure.
+## Updating keyboard or receiver firmware
 
-**Gazell receivers** have a separate entry in the device list. Leave just the target receiver plugged in. Turn the keyboard off or switch it to USB or BLE and keep 2.4G off until reboot. KeebTray checks for duplicate VID:PID, Console activity, battery replies and a local Vial identity before showing a receiver confirmation. It repeats the checks before the jump. The firmware routes each packet separately, so reconnecting at the last moment could still forward the jump to the keyboard. When in doubt, enter the bootloader physically.
+You’ll need a device that uses the Vial `vibl` bootloader and a matching `.vfw` file. **The wrong firmware can prevent your device from starting.** Check the model, chip and firmware version first. Files for nRF52820 and nRF52833 are not interchangeable, even if they pass the file checks. If your device requires encrypted firmware, use the encrypted version.
 
-Match the original PID and chip. Three nRF52820 receivers share a UID. The two universal receivers share `584C:0020` but require different images for **nRF52820** and **nRF52833**. Production HMC bootloaders require the corresponding encrypted image. Update the receiver first, then unplug it before updating the wired keyboard.
+1. Connect only the device you’re updating. If you need to update both, do the receiver first. Unplug it before connecting the keyboard by USB.
+2. Before updating a receiver, turn the keyboard off or switch it to Bluetooth or USB. Keep 2.4G disconnected until the receiver restarts.
+3. Open **Settings → Firmware**, select the device and click **Enter Bootloader**. Hold the unlock keys if prompted. Skip this step if the device is already in bootloader mode.
+4. Click **Choose .vfw**. Check the device name and filename, then click **Flash Firmware**. Once you confirm, leave the device plugged in until it restarts.
 
-Choose a trusted local `.vfw`. KeebTray checks the container, payload SHA-256, one USB vibl (version 0 or 1) and all eight UID bytes. **A matching UID does not prove board or encryption compatibility.** Compare the USB name, VID:PID, UID, file and byte count. Check the board variant, partition size and plain/encrypted build before confirming. A wrong image can brick the device.
-
-Keep USB connected. Progress counts bytes sent. After reboot, KeebTray checks the responding Vial application's UID. Standard vibl has no on-chip verification. If interrupted, unplug the target, click refresh while disconnected, then follow the board's recovery instructions to start a fresh bootloader session. Never probe or retry an interrupted session. See the [protocol and limitations](docs/vibl-flashing-protocol.md).
-
-![Firmware in the Windows demo](docs/screenshots/firmware-en.png)
-
-## Build and test
-
-On Windows, install stable Rust with the MSVC toolchain, Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK, and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). From the repository root run
-
-```sh
-cd src-tauri
-cargo test --lib --locked
-cargo check --locked
-cargo run --locked -- --mock
-```
-
-Quit any running instance before starting the demo. The debug-only `--mock` switch simulates devices and keeps changes in memory. It skips hardware access, notifications, startup changes and browser launches. Release builds exit when passed `--mock`. In the firmware picker, **Receiver · 2.4G online** demonstrates blocking and **Receiver · 2.4G offline** demonstrates the confirmed jump. In the demo, enter the bootloader, choose a simulated file, toggle **Mismatch** to test rejection, then **Match** to rehearse the confirmation and transfer.
-
-To build the [NSIS installer](https://v2.tauri.app/distribute/windows-installer/) from `src-tauri`, run
-
-```sh
-cargo install tauri-cli --version "^2" --locked
-cargo tauri build --bundles nsis
-```
-
-Find the installer in `target/release/bundle/nsis/`. For the executable alone, run `cargo build --release --locked --features custom-protocol`. Linux checks cover the portable core. macOS support is experimental and lacks BLE monitoring.
-
-<details>
-<summary>Optional hardware checks and macOS builds</summary>
-
-On Windows, close KeebTray and other HID clients first. These opt-in probes access real devices. The BLE probe reports counts. The USB probe reads keyboard and receiver data without changing the binding.
-
-```sh
-cargo test --bin keebtray windows_ble_probe -- --ignored --nocapture
-cargo test --bin keebtray windows_probe -- --ignored --nocapture
-```
-
-On macOS, install Xcode Command Line Tools and stable Rust, then use the same Tauri CLI with `cargo tauri build --bundles app,dmg`. This target needs on-device testing.
-
-</details>
-
-[CI](.github/workflows/ci.yml) checks Linux and Windows MSVC on pushes and pull requests. Push a matching version tag such as `v0.4.1` to run [Release](.github/workflows/release.yml), or supply an existing tag via **Run workflow**. It tests the tagged code and publishes the installer, portable ZIP, SHA-256 hashes and generated release notes.
+If the transfer stops unexpectedly, unplug the device and click Refresh while it’s unplugged. Follow the instructions for your model to enter bootloader mode again. See [firmware compatibility and recovery](docs/vibl-flashing-protocol.md) (in Chinese).
 
 ## License
 
-[MIT](LICENSE) © 2026 KeebTray Contributors.
+[MIT](LICENSE) © 2026 KeebTray Contributors
