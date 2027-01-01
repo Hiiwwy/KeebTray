@@ -11,11 +11,12 @@ export function firmwarePage(choices, state, lock, update) {
     if (!active) return;
     const demo = Boolean(state().mock);
     const role = d => t(d.receiver ? "receiver" : "keyboard");
+    const product = d => d.receiver && d.ids === "0833:0220" ? t("fwReceiver") : d.name || t("fwUnknown");
     const entries = view?.devices.map((d,i) => {
-      const name = d.name || t("fwUnknown");
+      const name = product(d);
       if (d.boot) return [String(i), name];
       const label = demo && d.receiver ? t(d.online ? "fwLinked" : "fwDetached") :
-        view.devices.length > 1 ? d.ids + " #" + (i+1) : "";
+        view.devices.length > 1 ? "#" + (i+1) : "";
       return [String(i), [role(d),label,name].filter(Boolean).join(" · ")];
     }) || [];
     const pick = $("fwDevice");
@@ -28,8 +29,6 @@ export function firmwarePage(choices, state, lock, update) {
     $("firmware").querySelector("h2 use").setAttribute("href", origin?.receiver ? "#receiver" : "#keyboard");
     text("fwType", boot ? t("fwReady") + (origin ? " · " + role(origin) : "") :
       t(!d ? "fwTarget" : d.receiver ? "fwReceiver" : "fwKeyboard"));
-    text("fwIds", d?.ids || "USB");
-    text("fwUid", boot ? "UID " + view.uid : "Vial");
     const size = file ? t("fwBytes", view.size) : "";
     text("fwSize", size);
     text("fwName", file || t("fwNoFile"));
@@ -47,8 +46,8 @@ export function firmwarePage(choices, state, lock, update) {
     const note = $("fwNote");
     const mismatch = boot && file && !view.matched;
     const key = error || (view?.done ? "fwDone" : !d ? "fwPlug" : !boot ? (d.receiver ? "fwDisconnect" : file ? "fwValid" : "fwFirst") :
-      !file ? "fwWait" : mismatch ? "Mismatch" : "fwMatched");
-    note.textContent = phase ? t(phase.phase, holding ? phase.count : phase.percent) + (holding ? " · " + phase.keys : "") : t(key);
+      !file ? null : mismatch ? "Mismatch" : "fwMatched");
+    note.textContent = phase ? t(phase.phase, holding ? phase.count : phase.percent) + (holding ? " · " + phase.keys : "") : key ? t(key) : "";
     note.title = note.textContent;
     note.className = phase ? "" : error || mismatch ? "problem" : view?.matched || view?.done ? "fwOk" : "";
     $("fwBar").style.width = (phase?.percent || (view?.done ? 100 : 0)) + "%";
@@ -56,10 +55,10 @@ export function firmwarePage(choices, state, lock, update) {
     if (!review) return;
     const writing = review.kind === "Confirm";
     text("fwHeading", t(writing ? "fwDanger" : d.receiver ? "fwRxHeading" : "fwBefore"));
-    const prefix = origin ? role(origin) + (writing && origin.ids !== d.ids ? " " + origin.ids : "") : "USB";
-    text("fwProduct", prefix + " · " + (d.name || t("fwUnknown")));
-    text("fwIdentity", d.ids + (writing ? "   UID " + view.uid : ""));
-    text("fwPackage", writing ? file + " · " + size : "");
+    const prefix = origin ? role(origin) : "USB";
+    text("fwProduct", prefix + " · " + product(d));
+    text("fwPackage", writing ? file : "");
+    text("fwPackageSize", writing ? size : "");
     text("fwWarning", t(writing ? "fwRisk" : d.receiver ? "fwRxWarning" : "fwCable"));
     text("fwConfirm", t(writing ? "fwConfirm" : "fwProceed"));
     $("fwConfirm").classList.toggle("destructive",writing);

@@ -27,7 +27,7 @@ impl Mode {
 }
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Clone, Copy)]
 pub enum Link {
-    Gazell,
+    Radio,
     Ble,
     #[default]
     Usb,
@@ -55,7 +55,7 @@ pub struct Channels {
     #[serde(skip)]
     pub usb: Vec<DeviceItem>,
     #[serde(skip)]
-    pub gazell: Vec<DeviceItem>,
+    pub radio: Vec<DeviceItem>,
     #[serde(skip)]
     pub ble: Vec<DeviceItem>,
     pub receiver: bool,
@@ -63,21 +63,15 @@ pub struct Channels {
 impl Channels {
     pub fn online(&self, c: &Config, locale: Locale) -> Vec<DeviceItem> {
         let mut items: Vec<DeviceItem> = Vec::new();
-        for mut item in self
-            .gazell
-            .iter()
-            .chain(&self.ble)
-            .chain(&self.usb)
-            .cloned()
-        {
-            if item.link == Link::Gazell {
+        for mut item in self.radio.iter().chain(&self.ble).chain(&self.usb).cloned() {
+            if item.link == Link::Radio {
                 item.renameable = item.address.is_some();
                 item.name = item
                     .address
                     .as_ref()
                     .and_then(|id| c.aliases.get(id))
                     .cloned()
-                    .unwrap_or_else(|| locale.pick("Gazell 键盘", "Gazell Keyboard").into());
+                    .unwrap_or_else(|| locale.pick("无线键盘", "Wireless Keyboard").into());
             }
             if item.link == Link::Ble && item.name.is_empty() {
                 item.name = locale.pick("蓝牙设备", "Bluetooth Device").into();
@@ -128,8 +122,10 @@ impl Device {
     // The three IDs come from xl_studio/dongle/keymaps/{hmc_universal,kraze67,x80_g}.
     fn receiver_hint(vid: u16, pid: u16, name: &str) -> bool {
         let lower = name.to_ascii_lowercase();
-        matches!((vid, pid), (0x584c, 0x0020 | 0x6721 | 0x8021))
-            || lower.ends_with("wireless_g")
+        matches!(
+            (vid, pid),
+            (0x584c, 0x0020 | 0x6721 | 0x8021) | (0x0833, 0x0220)
+        ) || lower.ends_with("wireless_g")
             || lower.contains("接收器")
             || lower.contains("接收端")
             || lower
@@ -217,20 +213,15 @@ impl Snapshot {
     // Translate display-only names on a copy. Never change stored aliases,
     // custom models or the model identity checked during pairing.
     pub fn localize_names(&mut self) {
-        let receiver = self
-            .locale
-            .pick("Magic-XKBD Gazell 接收器", "Magic-XKBD Gazell Receiver");
         let unnamed = self.locale.pick("USB 设备", "USB Device");
         for d in &mut self.devices {
-            if !d.registered && d.model.name.is_empty() {
-                d.model.name = unnamed.into();
-            } else if self.builtins.contains(&d.model) && d.model.role == Role::Receiver {
-                d.model.name = receiver.into();
+            if d.registered {
+                continue;
             }
-        }
-        for m in &mut self.builtins {
-            if m.role == Role::Receiver {
-                m.name = receiver.into();
+            if d.model.vid == "0833" && d.model.pid == "0220" {
+                d.model.name = self.locale.pick("2.4G 接收器", "2.4G Receiver").into();
+            } else if d.model.name.is_empty() {
+                d.model.name = unnamed.into();
             }
         }
         for b in &mut self.bluetooth {
@@ -340,13 +331,14 @@ mod tests {
             Some(Role::Keyboard)
         );
         assert_eq!(
-            Device::candidate(&models, "2".into(), 0x833, 0x220, None).monitored_role(),
+            Device::candidate(&models, "2".into(), 0x584c, 0x6721, None).monitored_role(),
             Some(Role::Receiver)
         );
     }
     #[test]
     fn receiver_hints_are_passive_and_manual_roles_win() {
         for (vid, pid, name) in [
+            (0x0833, 0x0220, None),
             (0x584c, 0x6721, None),
             (0x584c, 0x8021, Some("X80 Wireless_G")),
             (0x584c, 0x0020, None),
@@ -391,12 +383,12 @@ mod tests {
             ..Default::default()
         };
         s.channels.usb.push(item.clone());
-        item.link = Link::Gazell;
+        item.link = Link::Radio;
         item.battery = Some(62);
-        s.channels.gazell.push(item);
+        s.channels.radio.push(item);
         s.aggregate();
         assert_eq!(s.items.len(), 1);
-        assert_eq!(s.items[0].name, "Gazell 键盘");
+        assert_eq!(s.items[0].name, "无线键盘");
         assert_eq!(s.items[0].battery, Some(62));
         s.config.learn(&a, "Kraze65");
         s.aggregate();
@@ -432,7 +424,7 @@ mod tests {
         };
         s.channels.usb.push(row("usb", Link::Usb, None));
         s.channels.ble = vec![row("z", Link::Ble, Some(70)), row("a", Link::Ble, Some(58))];
-        s.channels.gazell.push(row("r", Link::Gazell, Some(84)));
+        s.channels.radio.push(row("r", Link::Radio, Some(84)));
         s.aggregate();
         assert_eq!(
             s.items.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),

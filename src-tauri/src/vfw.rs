@@ -1,4 +1,4 @@
-//! Host-side checks and packet layouts from docs/vibl-flashing-protocol.md.
+//! Host-side safety checks and packet layouts for Vial firmware updates.
 use crate::{
     config::{Model, Role},
     protocol::{Command, RadioSample, Report},
@@ -680,7 +680,8 @@ mod tests {
         assert!(!allowed(true, 0x1234, 0x5678, "Keyboard"));
         assert!(!allowed(true, 0x0833, 0x0220, "USB"));
         assert!(!allowed(true, 0x584c, 0x0020, "USB"));
-        assert!(!allowed(true, 1, 1, "Gazell Receiver"));
+        assert!(!allowed(true, 0x584c, 0x6721, "USB"));
+        assert!(!allowed(true, 1, 1, "2.4G Receiver"));
         assert!(!allowed(false, 1, 1, "USB"));
         assert!(allowed(true, 1, 1, "USB"));
         let mut forwarded = [0; 32];

@@ -11,7 +11,7 @@
 
 Click the battery icon in the system tray to see how much charge you have left and whether you’re using 2.4G, Bluetooth or USB. You can keep an eye on up to three keyboards at once.
 
-KeebTray works with Magic-XKBD Gazell keyboards and receivers. It can also show battery levels for Bluetooth LE keyboards that report them. If the receiver is plugged in but the keyboard is offline, you’ll see **Standby**. With the panel closed, KeebTray pauses 2.4G battery checks when you’re idle so the keyboard can sleep.
+If the 2.4G receiver is plugged in but the keyboard is offline, you’ll see **Standby**. With the panel closed, KeebTray pauses 2.4G battery checks when you’re idle so the keyboard can sleep.
 
 ## Which file should I download?
 
@@ -28,15 +28,15 @@ Connect your keyboard and click the battery icon in the system tray. By default,
 
 **Bluetooth keyboards** appear automatically once you pair and connect them in Windows. If yours is missing, select it under **Settings → General → Bluetooth** and click **Save**.
 
-**Kraze65 and the Magic-XKBD Gazell Receiver** are recognized out of the box. For another compatible model, plug the keyboard or receiver into USB and choose **Settings → Models → Read**. Check the name and type, then click **Add**. If a receiver shows up as a keyboard, click **Keyboard** next to its name and change it to **Receiver**.
+**The Kraze65 keyboard and Kraze65 Wireless_G receiver** are recognized out of the box. For another compatible model, plug the keyboard or receiver into USB and choose **Settings → Models → Read**. Check the name and type, then click **Add**. If a receiver shows up as a keyboard, click **Keyboard** next to its name and change it to **Receiver**.
 
 | General settings | Adding or editing a model |
 | :---: | :---: |
 | ![Bluetooth devices and battery alerts](docs/screenshots/en-general-light.png) | ![Keyboard and receiver models](docs/screenshots/en-models-dark.png) |
 
-Some keyboards only show **Connected** over USB. Battery and signal readings depend on the [keyboard and receiver firmware](docs/firmware-telemetry-protocol.md) (in Chinese).
+Some keyboards only show **Connected** over USB. Battery and signal readings depend on the keyboard and receiver firmware.
 
-## Pairing a Gazell receiver
+## Pairing a 2.4G receiver
 
 If you can already type over 2.4G, skip this step. **Pairing replaces the receiver’s existing binding.**
 
@@ -63,7 +63,7 @@ You’ll need a device that uses the Vial `vibl` bootloader and a matching `.vfw
 3. Open **Settings → Firmware**, select the device and click **Enter Bootloader**. Hold the unlock keys if prompted. Skip this step if the device is already in bootloader mode.
 4. Click **Choose .vfw**. Check the device name and filename, then click **Flash Firmware**. Once you confirm, leave the device plugged in until it restarts.
 
-If the transfer stops unexpectedly, unplug the device and click Refresh while it’s unplugged. Follow the instructions for your model to enter bootloader mode again. See [firmware compatibility and recovery](docs/vibl-flashing-protocol.md) (in Chinese).
+If the transfer stops unexpectedly, unplug the device and click Refresh while it’s unplugged. Follow the instructions for your model to enter bootloader mode again.
 
 ## License
 

@@ -321,9 +321,9 @@ impl Usb {
                         Some((p, address))
                     });
                     if receiver.battery.is_some() {
-                        c.gazell.push(DeviceItem {
+                        c.radio.push(DeviceItem {
                             key: id.clone(),
-                            link: Link::Gazell,
+                            link: Link::Radio,
                             battery: receiver.battery,
                             address: receiver.address.clone(),
                             rssi: receiver.rssi,

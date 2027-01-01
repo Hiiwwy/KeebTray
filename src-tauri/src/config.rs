@@ -27,7 +27,7 @@ pub fn builtins() -> Vec<Model> {
     use Role::*;
     [
         (Keyboard, "Kraze65", "584C", "65A5"),
-        (Receiver, "Magic-XKBD Gazell 接收器", "0833", "0220"),
+        (Receiver, "Kraze65 Wireless_G", "584C", "6721"),
     ]
     .into_iter()
     .map(|(role, name, vid, pid)| Model {
@@ -207,11 +207,23 @@ impl Config {
         let missing_mode = json.get("ble_mode").is_none();
         let mut data: Self = serde_json::from_value(json).map_err(|_| Msg::ConfigParse)?;
         let legacy = data.ble.is_some();
+        // Older versions let users register the now built-in receiver manually.
+        // Retire that duplicate only on import, never on a new Add request.
+        let old_count = data.custom.len();
+        let defaults = builtins();
+        data.custom.retain(|m| {
+            !defaults.iter().any(|d| {
+                d.role == Role::Receiver
+                    && hex(&m.vid).as_ref() == Ok(&d.vid)
+                    && hex(&m.pid).as_ref() == Ok(&d.pid)
+            })
+        });
+        let upgraded = legacy || missing_mode || old_count != data.custom.len();
         data.validate()?;
         if missing_mode && !data.ble_devices.is_empty() {
             data.ble_mode = BleMode::Manual;
         }
-        Ok(Some((data, legacy || missing_mode)))
+        Ok(Some((data, upgraded)))
     }
 
     pub fn save(&self, path: &Path) -> Result<(), Msg> {
@@ -277,12 +289,33 @@ mod tests {
                 ),
                 (
                     Role::Receiver,
-                    "Magic-XKBD Gazell 接收器".into(),
-                    "0833".into(),
-                    "0220".into()
+                    "Kraze65 Wireless_G".into(),
+                    "584C".into(),
+                    "6721".into()
                 )
             ]
         );
+    }
+    #[test]
+    fn previously_added_receiver_upgrades_without_losing_other_settings() {
+        let path = std::env::temp_dir().join(format!("keebtray-rx-{}.json", std::process::id()));
+        fs::write(
+            &path,
+            r#"{"ble_mode":"Off","custom":[
+            {"role":"keyboard","name":"Old entry","vid":"584c","pid":"6721"},
+            {"role":"receiver","name":"Spare","vid":"0833","pid":"0220"}],
+            "aliases":{"010203040506ABAB":"Desk"}}"#,
+        )
+        .unwrap();
+        let mut c = Config::load(&path).unwrap();
+        assert_eq!(c.custom.len(), 1);
+        assert_eq!(c.custom[0].name, "Spare");
+        assert_eq!(c.aliases["010203040506ABAB"], "Desk");
+        assert_eq!(c.ble_mode, BleMode::Off);
+        assert_eq!(Config::read(&path).unwrap(), Some((c.clone(), false)));
+        c.custom.push(builtins().pop().unwrap());
+        assert_eq!(c.validate(), Err(Msg::Duplicate));
+        fs::remove_file(path).unwrap();
     }
     #[test]
     fn ble_modes_preserve_explicit_choices() {

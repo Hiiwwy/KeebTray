@@ -8,7 +8,7 @@ pub mod vibl;
 /// Do not run while another HID client is using the devices.
 #[cfg(all(windows, test))]
 #[test]
-#[ignore = "requires a Windows desktop, probes plugged-in Gazell receivers"]
+#[ignore = "requires a Windows desktop, probes plugged-in 2.4G receivers"]
 fn windows_probe() {
     use ble::BleProvider;
     let _watch = hotplug::Watch::register(|| {}).expect("register HID notifications");
@@ -21,17 +21,17 @@ fn windows_probe() {
         devices.len(),
         !c.usb.is_empty(),
         c.receiver,
-        !c.gazell.is_empty()
+        !c.radio.is_empty()
     );
     assert_eq!(error, crate::i18n::Msg::Empty);
-    if let Some(reading) = c.gazell.first() {
+    if let Some(reading) = c.radio.first() {
         println!("First wireless reading {:?}%", reading.battery);
         std::thread::sleep(std::time::Duration::from_secs(4));
         let (_, next, error) = usb
             .sample(&crate::config::builtins(), || crate::polling::Poll::Visible)
             .unwrap();
         assert_eq!(error, crate::i18n::Msg::Empty);
-        if let Some(r) = next.gazell.first() {
+        if let Some(r) = next.radio.first() {
             println!(
                 "Second wireless reading {:?}%, console sample {}",
                 r.battery,

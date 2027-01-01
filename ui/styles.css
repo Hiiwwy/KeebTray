@@ -256,7 +256,7 @@ input[type="number"] { appearance: textfield; }
 #scene { height: 30px; width: 104px; }
 
 #Pair { grid-template-rows: 28px 132px 24px 36px; gap: 8px; }
-#Pair h1 { text-align: center; }
+#Pair h1 { text-align: center; padding-left: 33px; }
 .devices { padding-inline: 11px; }
 article { height: 66px; padding-block: 7px; display: grid; grid-template-rows: 17px 30px; gap: 5px; }
 article + article { box-shadow: inset 0 1px 0 var(--line), inset 0 2px 0 var(--edge); }
@@ -275,11 +275,9 @@ output {
 #Pair #progress.problem { color: var(--danger); }
 
 #Settings { gap: 10px; grid-template-rows: 30px 252px 18px; }
-#Settings header { display: grid; grid-template-columns: 28px minmax(0,1fr) 44px; gap: 6px; }
-#Settings header .segments { grid-template-columns: 1fr 1fr 1.15fr; }
-#Settings header:has(#save[hidden]) { grid-template-columns: 28px minmax(0,1fr) 28px; }
-#Settings .icon { justify-self: start; }
-#save { justify-self: end; height: 28px; width: 44px; padding-inline: 5px; }
+#Settings header { gap: 4px; }
+#Settings header .segments { flex: 1; min-width: 0; grid-template-columns: 1fr .95fr 1.2fr; }
+#save { height: 28px; width: 44px; padding-inline: 5px; }
 .segments {
   display: grid; grid-template-columns: 1fr 1fr; background: var(--track);
   height: 30px; padding: 2px; border-radius: var(--r-ctl);
@@ -292,21 +290,20 @@ output {
 /* One fixed-height surface, shared by device selection and final review. */
 #firmware { grid-row: 2 / 4; min-width: 0; }
 #fwPanel, .fwReview { height: 100%; display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
-#fwPanel { grid-template-rows: 104px 72px minmax(0,1fr) 34px; }
+#fwPanel { grid-template-rows: auto auto minmax(0,1fr) 34px; }
 .fwLine { display: flex; align-items: center; gap: 7px; }
 .fwDevice, .fwFile { padding: 7px 11px 10px; display: grid; gap: 5px; grid-template-columns: minmax(0,1fr); }
-.fwDevice { grid-template-rows: 28px 32px 17px; }
+.fwDevice { grid-template-rows: 28px 32px; }
 .fwDevice h2 { flex: 1; gap: 7px; }
 .fwDevice .icon { margin-right: -4px; }
 .fwDemo { background: var(--tint); color: var(--blue); padding: 1px 6px; border-radius: var(--r-in); font-size: 11px; }
-.fwMeta { justify-content: space-between; font: 11.5px/17px Consolas, monospace; color: var(--muted); }
-#fwUid { color: var(--fg); }
 #fwDevice:disabled { opacity: 1; color: var(--fg); }
 #fwDevice:disabled svg { display: none; }
-.fwFile { padding-top: 10px; grid-template-rows: 29px 18px; }
+.fwFile { padding-top: 10px; grid-template-rows: 29px 36px; }
 .fwFile button { height: 28px; padding-inline: 9px; white-space: nowrap; }
 #fwSwitch { color: var(--muted); font-size: 11px; }
-#fwName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#fwName { align-self: center; line-height: 18px; overflow-wrap: anywhere; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #fwSize { margin-left: auto; font-size: 11px; color: var(--muted); }
 #fwStatus { display: grid; grid-template-rows: 1fr 4px; align-items: center; gap: 4px; }
 #fwNote { color: var(--muted); font-size: 11.5px; line-height: 15px; text-align: center; overflow-wrap: anywhere; }
@@ -314,13 +311,14 @@ output {
 #fwNote.problem { color: var(--danger); }
 #fwStatus .track, #fwBar { height: 4px; border-radius: 99px; }
 #fwBar { width: 0; background: var(--green); transition: width .14s linear; }
-#fwPanel.fwMessage { grid-template-rows: 104px minmax(0,1fr) 34px; }
+#fwPanel.fwMessage { grid-template-rows: auto minmax(0,1fr) 34px; }
 .fwMessage .fwFile { display: none; }
 .fwMessage #fwNote { font-size: 12px; line-height: 17px; }
 .fwReview { padding: 12px; grid-template-rows: 19px minmax(0,1fr) auto 34px; }
 .fwReview h2 { color: var(--danger); font-size: 13px; }
 #fwDetails { user-select: text; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; line-height: 19px; }
-#fwIdentity { font: 12px/20px Consolas, monospace; color: var(--muted); white-space: pre; }
+#fwPackage:not(:empty) { margin-top: 8px; }
+#fwPackageSize { font-size: 11.5px; color: var(--muted); }
 #fwProduct, #fwPackage { unicode-bidi: isolate; }
 #fwWarning { font-size: 12px; line-height: 16px; background: var(--amber-bg); color: var(--amber);
   border-radius: var(--r-ctl); padding: 8px; box-shadow: inset 0 0 0 1px var(--amber-edge); }

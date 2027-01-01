@@ -365,7 +365,7 @@ impl Worker {
         if let Some(usb) = &mut self.usb {
             usb.clear_receivers()
         }
-        self.s.channels.gazell.clear();
+        self.s.channels.radio.clear();
         let previous = self.pair.take();
         self.status = if bind { Msg::Recheck } else { Msg::Reading };
         self.publish();
@@ -479,7 +479,7 @@ impl Worker {
             Action::Pause => {
                 self.s.mode.transition(Mode::VialPaused)?;
                 self.usb = None;
-                self.s.channels.gazell.clear();
+                self.s.channels.radio.clear();
                 self.pair = None;
                 self.status = Msg::Empty;
                 self.publish();
@@ -680,9 +680,9 @@ impl Worker {
                     self.s.config.learn(id, &k.name);
                 }
             }
-            c.gazell.push(DeviceItem {
+            c.radio.push(DeviceItem {
                 key: "rx".into(),
-                link: Link::Gazell,
+                link: Link::Radio,
                 address,
                 battery: Some(if scene == "low" { 9 } else { 84 }),
                 mv: Some(4020),

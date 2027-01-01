@@ -352,7 +352,7 @@ pub fn summary(s: &Snapshot) -> String {
             if let Some(r) = reading {
                 let mode = match r.link {
                     Link::Usb => "USB",
-                    Link::Gazell => "2.4G",
+                    Link::Radio => "2.4G",
                     _ => "BLE",
                 };
                 let mut parts = vec![r.name.clone(), mode.into()];
@@ -418,8 +418,8 @@ mod tests {
     fn tray_summary_tracks_saved_language() {
         let mut s = Snapshot::default();
         s.config.language = Language::En;
-        s.channels.gazell.push(DeviceItem {
-            link: Link::Gazell,
+        s.channels.radio.push(DeviceItem {
+            link: Link::Radio,
             address: Some("010203040506ABCD".into()),
             battery: Some(84),
             rssi: Some(-58),
@@ -428,7 +428,7 @@ mod tests {
         s.aggregate();
         assert_eq!(
             summary(&s),
-            "Gazell Keyboard · 2.4G · Battery 84% · Good signal"
+            "Wireless Keyboard · 2.4G · Battery 84% · Good signal"
         );
         s.config.learn("010203040506ABCD", "Kraze65");
         s.config.language = Language::Zh;

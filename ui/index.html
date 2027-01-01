@@ -44,6 +44,7 @@
       </div>
       <button class="icon" id="reload" data-aria-label="refresh" data-title="refresh"><svg><use href="#refresh"/></svg></button>
       <button class="icon" data-view="Settings" data-aria-label="settings" data-title="settings"><svg><use href="#gear"/></svg></button>
+      <button class="icon" data-view="Hide" data-aria-label="minimize" data-title="minimize"><svg><use href="#minus"/></svg></button>
     </header>
     <div id="devices" class="card"></div>
     <template id="deviceRow">
@@ -72,6 +73,7 @@
       <button class="icon" data-view="Home" data-aria-label="back"><svg><use href="#back"/></svg></button>
       <h1><span data-i18n="pair"></span></h1>
       <button class="icon" id="scan" data-aria-label="scan" data-title="scan"><svg><use href="#refresh"/></svg></button>
+      <button class="icon" data-view="Hide" data-aria-label="minimize" data-title="minimize"><svg><use href="#minus"/></svg></button>
     </header>
     <div class="devices card">
       <article>
@@ -83,7 +85,7 @@
       </article>
       <article>
         <div class="device-row">
-          <h2><svg><use href="#receiver"/></svg><span data-i18n="gazell"></span></h2>
+          <h2><svg><use href="#receiver"/></svg><span data-i18n="fwReceiver"></span></h2>
           <output id="rid" data-aria-label="rid">—</output>
         </div>
         <button type="button" id="rx" class="picker" data-aria-label="rx"></button>
@@ -104,6 +106,7 @@
         <button id="firmwareTab" role="tab" aria-selected="false" aria-controls="firmware" tabindex="-1" data-i18n="fwTitle"></button>
       </div>
       <button id="save" class="primary" form="prefs"><span data-i18n="save"></span></button>
+      <button class="icon" data-view="Hide" data-aria-label="minimize" data-title="minimize"><svg><use href="#minus"/></svg></button>
     </header>
     <div id="general" role="tabpanel" aria-labelledby="generalTab" class="card">
       <form id="prefs" novalidate>
@@ -161,7 +164,6 @@
             <button id="fwScan" class="icon" data-aria-label="scan" data-title="scan"><svg><use href="#refresh"/></svg></button>
           </div>
           <button id="fwDevice" class="picker" data-aria-label="fwTarget"></button>
-          <div class="fwLine fwMeta"><span id="fwIds"></span><span id="fwUid"></span></div>
         </div>
         <div class="card fwFile">
           <div class="fwLine">
@@ -181,8 +183,8 @@
         <h2 id="fwHeading"></h2>
         <div id="fwDetails">
           <strong id="fwProduct"></strong>
-          <div id="fwIdentity"></div>
           <div id="fwPackage"></div>
+          <div id="fwPackageSize"></div>
         </div>
         <p id="fwWarning"></p>
         <div class="fwButtons">

@@ -260,7 +260,7 @@ for (const input of document.querySelectorAll(".stepper input")) {
   }
 }
 
-const modeFor = { Gazell: "radio", Ble: "ble", Usb: "usb" };
+const modeFor = { Radio: "radio", Ble: "ble", Usb: "usb" };
 function modeLabel(mode) {
   if (mode === "paused") return "· " + t("released");
   if (mode === "idle") return "· " + t("ready");
@@ -439,7 +439,7 @@ function render() {
   const paused = data.mode === "VialPaused", locked = pending || data.mode === "Pairing" || data.mode === "Flashing";
   drawHome(data, paused, locked); drawPair(data, paused, locked);
   if (page === "Settings") settings(data);
-  for (const el of document.querySelectorAll('[data-view="Home"],[role="tab"],#save,#language button,#add button,#models button')) el.disabled = locked;
+  for (const el of document.querySelectorAll('[data-view="Home"],[data-view="Hide"],[role="tab"],#save,#language button,#add button,#models button')) el.disabled = locked;
   if (picker?.disabled) closeMenu();
   const error = localError || data.error || (!paused && page !== "Settings" ? data.hid_error : "");
   const pairError = page === "Pair" && Boolean(error);
