@@ -46,7 +46,7 @@ If you can already type over 2.4G, skip this step. **Pairing replaces the receiv
 
 | Multiple keyboards | Receiver pairing |
 | :---: | :---: |
-| ![Three connected keyboards](docs/screenshots/en-triple-dark.png) | ![Reading the keyboard and receiver addresses](docs/screenshots/en-pair-dark.png) |
+| ![Two connected keyboards](docs/screenshots/en-dual-dark.png) | ![Reading the keyboard and receiver addresses](docs/screenshots/en-pair-dark.png) |
 
 Have two keyboards of the same model? Double-click a 2.4G keyboard’s name, type something like “Home” or “Office” and press Enter.
 

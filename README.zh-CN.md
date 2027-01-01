@@ -46,7 +46,7 @@
 
 | 多把键盘 | 接收器配对 |
 | :---: | :---: |
-| ![同时查看三把键盘](docs/screenshots/en-triple-dark.png) | ![读取键盘和接收器地址](docs/screenshots/en-pair-dark.png) |
+| ![同时查看两把键盘](docs/screenshots/en-dual-dark.png) | ![读取键盘和接收器地址](docs/screenshots/en-pair-dark.png) |
 
 如果有两把同型号的键盘，可以双击面板上的 2.4G 键盘名称，分别改成「家里」和「办公室」，按回车保存。
 
