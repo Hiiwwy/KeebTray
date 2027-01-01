@@ -101,6 +101,7 @@
       <div class="segments" role="tablist" data-aria-label="categories">
         <button id="generalTab" role="tab" aria-selected="true" aria-controls="general"><span data-i18n="general"></span></button>
         <button id="modelsTab" role="tab" aria-selected="false" aria-controls="catalog" tabindex="-1"><span data-i18n="models"></span></button>
+        <button id="firmwareTab" role="tab" aria-selected="false" aria-controls="firmware" tabindex="-1" data-i18n="fwTitle"></button>
       </div>
       <button id="save" class="primary" form="prefs"><span data-i18n="save"></span></button>
     </header>
@@ -151,6 +152,44 @@
         <input name="pid" placeholder="PID" aria-label="PID" required maxlength="6" spellcheck="false">
         <button class="tile"><span data-i18n="add"></span></button>
       </form>
+    </div>
+    <div id="firmware" role="tabpanel" aria-labelledby="firmwareTab" hidden>
+      <div id="fwPanel">
+        <div class="card fwDevice">
+          <div class="fwLine"><h2><svg><use href="#keyboard"/></svg><span id="fwType"></span></h2>
+            <span class="fwDemo" data-i18n="fwDemo" hidden></span>
+            <button id="fwScan" class="icon" data-aria-label="scan" data-title="scan"><svg><use href="#refresh"/></svg></button>
+          </div>
+          <button id="fwDevice" class="picker" data-aria-label="fwTarget"></button>
+          <div class="fwLine fwMeta"><span id="fwIds"></span><span id="fwUid"></span></div>
+        </div>
+        <div class="card fwFile">
+          <div class="fwLine">
+            <button id="fwPick" class="tile" data-i18n="fwChoose"></button>
+            <button id="fwSwitch" class="tile" hidden></button>
+            <span id="fwSize"></span>
+          </div>
+          <div id="fwName"></div>
+        </div>
+        <div id="fwStatus" role="status">
+          <div id="fwNote"></div>
+          <div class="track"><div id="fwBar"></div></div>
+        </div>
+        <button class="primary" id="fwAction" disabled></button>
+      </div>
+      <div class="card fwReview" id="fwReview" hidden>
+        <h2 id="fwHeading"></h2>
+        <div id="fwDetails">
+          <strong id="fwProduct"></strong>
+          <div id="fwIdentity"></div>
+          <div id="fwPackage"></div>
+        </div>
+        <p id="fwWarning"></p>
+        <div class="fwButtons">
+          <button class="tile" id="fwCancel" data-i18n="fwCancel"></button>
+          <button class="primary" id="fwConfirm"></button>
+        </div>
+      </div>
     </div>
     <div class="footnote">
       <p id="bleError"></p>

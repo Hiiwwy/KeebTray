@@ -2,6 +2,7 @@ pub mod ble;
 pub mod hid;
 #[cfg(windows)]
 pub mod hotplug;
+pub mod vibl;
 
 /// Manual Windows smoke check. Only read queries are sent to registered devices.
 /// Do not run while another HID client is using the devices.
@@ -12,7 +13,9 @@ fn windows_probe() {
     use ble::BleProvider;
     let _watch = hotplug::Watch::register(|| {}).expect("register HID notifications");
     let mut usb = hid::Usb::new().unwrap();
-    let (devices, c, error) = usb.sample(&crate::config::builtins()).unwrap();
+    let (devices, c, error) = usb
+        .sample(&crate::config::builtins(), || crate::polling::Poll::Manual)
+        .unwrap();
     println!(
         "USB interfaces {}, keyboard {}, receiver {}, valid wireless battery {}",
         devices.len(),
@@ -24,7 +27,9 @@ fn windows_probe() {
     if let Some(reading) = c.gazell.first() {
         println!("First wireless reading {:?}%", reading.battery);
         std::thread::sleep(std::time::Duration::from_secs(4));
-        let (_, next, error) = usb.sample(&crate::config::builtins()).unwrap();
+        let (_, next, error) = usb
+            .sample(&crate::config::builtins(), || crate::polling::Poll::Visible)
+            .unwrap();
         assert_eq!(error, crate::i18n::Msg::Empty);
         if let Some(r) = next.gazell.first() {
             println!(

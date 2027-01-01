@@ -327,6 +327,9 @@ pub fn summary(s: &Snapshot) -> String {
                 "Vial Active · Monitoring paused · HID Released",
             )
             .to_string(),
+        Mode::Flashing => l
+            .pick("固件操作中…", "Firmware operation in progress…")
+            .to_string(),
         Mode::Pairing => l
             .pick("正在核对 2.4G 配对信息…", "Checking receiver IDs…")
             .to_string(),

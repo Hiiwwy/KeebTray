@@ -1,18 +1,25 @@
 use crate::i18n::{Locale, Msg};
 use crate::{
     config::{self, Config, Model, Role},
+    polling::{self, Poll},
     state::*,
+    transport::vibl,
     transport::{
         ble::{self, BleProvider},
         hid::{Pair, Usb},
     },
-    tray, vial, window,
+    tray,
+    vfw::Fault,
+    vial, window,
 };
 use serde::Deserialize;
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -35,18 +42,25 @@ pub enum Action {
     ToggleStart,
     Demo { scene: String },
 }
+type FirmwareResult = std::result::Result<vibl::View, Fault>;
 enum Work {
+    Firmware(vibl::Request, mpsc::Sender<FirmwareResult>),
     Request(Action, Option<mpsc::Sender<Response>>),
     Plug,
+    Panel { home: bool, opened: bool },
     Ble(ble::Request, ble::Scan),
 }
 pub struct Control {
     tx: mpsc::Sender<Work>,
     last: Mutex<Snapshot>,
+    cancel: AtomicBool,
 }
 impl Control {
     pub fn send(&self, a: Action) {
         let _ = self.tx.send(Work::Request(a, None));
+    }
+    pub fn panel(&self, home: bool, opened: bool) {
+        let _ = self.tx.send(Work::Panel { home, opened });
     }
     pub fn home_height(&self) -> f64 {
         self.last.lock().unwrap().home_height()
@@ -55,8 +69,35 @@ impl Control {
         self.last.lock().unwrap().mode == Mode::VialPaused
     }
     pub fn busy(&self) -> bool {
-        self.last.lock().unwrap().mode == Mode::Pairing
+        matches!(
+            self.last.lock().unwrap().mode,
+            Mode::Pairing | Mode::Flashing
+        )
     }
+    pub fn flashing(&self) -> bool {
+        self.last.lock().unwrap().mode == Mode::Flashing
+    }
+}
+#[tauri::command]
+fn cancel_unlock(control: State<Control>) {
+    if control.flashing() {
+        control.cancel.store(true, Ordering::Release)
+    }
+}
+#[tauri::command]
+async fn firmware(control: State<'_, Control>, request: vibl::Request) -> FirmwareResult {
+    if !control.last.lock().unwrap().mode.polls() {
+        return Err(Fault::Busy);
+    }
+    let (tx, rx) = mpsc::channel();
+    control
+        .tx
+        .send(Work::Firmware(request, tx))
+        .map_err(|_| Fault::Busy)?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|_| Fault::Busy)?
+        .map_err(|_| Fault::Busy)?
 }
 #[tauri::command]
 fn snapshot(control: State<Control>) -> Snapshot {
@@ -65,6 +106,9 @@ fn snapshot(control: State<Control>) -> Snapshot {
 
 #[tauri::command]
 async fn perform(control: State<'_, Control>, action: Action) -> Response {
+    if control.flashing() {
+        return Err(Msg::Busy.text(control.last.lock().unwrap().locale).into());
+    }
     let locale = control.last.lock().unwrap().locale;
     let (tx, rx) = mpsc::channel();
     control
@@ -78,6 +122,8 @@ async fn perform(control: State<'_, Control>, action: Action) -> Response {
 }
 
 struct Worker {
+    fw: vibl::Session,
+    ble_gate: Arc<Mutex<()>>,
     app: AppHandle,
     path: PathBuf,
     s: Snapshot,
@@ -90,11 +136,51 @@ struct Worker {
     ble_tx: mpsc::SyncSender<ble::Request>,
     pending_ble: Option<ble::Request>,
     due: Instant,
+    panel_visible: bool,
     #[cfg(debug_assertions)]
     demo_bound: Option<[u8; 8]>,
     config_loaded: bool,
 }
 impl Worker {
+    fn firmware(&mut self, request: vibl::Request) -> FirmwareResult {
+        if !self.config_loaded && self.s.mock.is_none() {
+            return Err(Fault::FileError);
+        }
+        self.s
+            .mode
+            .transition(Mode::Flashing)
+            .map_err(|_| Fault::Busy)?;
+        if let Some(usb) = &mut self.usb {
+            usb.release_consoles()
+        }
+        self.app
+            .state::<Control>()
+            .cancel
+            .store(false, Ordering::Release);
+        self.publish();
+        // Pin the panel before waiting for an in-flight BLE cache read. A
+        // poisoned scan gate also has to pass through Monitoring restoration.
+        let gate = self.ble_gate.clone();
+        let result = gate.lock().map_err(|_| Fault::Busy).and_then(|_guard| {
+            self.fw.run(
+                &vibl::Context {
+                    app: &self.app,
+                    models: &self.models(),
+                    usb: self.usb.as_ref(),
+                    marker: &self.path.with_file_name("vibl.pending"),
+                    cancel: &self.app.state::<Control>().cancel,
+                    demo: self.s.mock.is_some(),
+                },
+                request,
+            )
+        });
+        self.s
+            .mode
+            .transition(Mode::Monitoring)
+            .map_err(|_| Fault::Busy)?;
+        self.publish();
+        result
+    }
     fn models(&self) -> Vec<Model> {
         self.s
             .builtins
@@ -181,10 +267,20 @@ impl Worker {
         self.s.config = next;
     }
     fn refresh(&mut self) {
+        let visible = self.panel_visible;
+        self.sample(|| {
+            if visible {
+                Poll::Visible
+            } else {
+                Poll::Hidden(polling::system_idle())
+            }
+        });
+    }
+    fn sample(&mut self, poll: impl Fn() -> Poll) {
         if !self.s.mode.polls() {
             return;
         }
-        self.due = Instant::now() + Duration::from_secs(4);
+        self.due = Instant::now() + Duration::from_secs(if self.panel_visible { 4 } else { 6 });
         #[cfg(debug_assertions)]
         if let Some(scene) = self.s.mock.clone() {
             self.mock(&scene);
@@ -192,7 +288,15 @@ impl Worker {
             return;
         }
         let models = self.models();
-        let result = self.usb().and_then(|u| u.sample(&models));
+        let result = self.usb().and_then(|u| u.sample(&models, poll));
+        // A 4 s passive cadence alone would round a 10 s probe up to 12 s.
+        if let Some(next) = self
+            .usb
+            .as_ref()
+            .and_then(|u| u.next_probe(self.panel_visible))
+        {
+            self.due = self.due.min(next);
+        }
         let request = ble::Request {
             mode: self.s.config.ble_mode,
             selected: self.s.config.ble_devices.clone(),
@@ -240,19 +344,28 @@ impl Worker {
         self.usb.as_mut().ok_or(Msg::HidInit)
     }
     fn pair_action(&mut self, ids: [String; 2], bind: bool) -> Result<()> {
+        if !self
+            .s
+            .devices
+            .iter()
+            .any(|d| d.id == ids[1] && d.pairable_as(Role::Receiver))
+        {
+            return Err(Msg::Reselect);
+        }
         let keyboard = self
             .s
             .devices
             .iter()
-            .find(|d| d.id == ids[0] && d.model.role == Role::Keyboard)
+            .find(|d| d.id == ids[0] && d.pairable_as(Role::Keyboard))
             .ok_or(Msg::KeyboardSelect)?
             .model
             .name
             .clone();
         self.s.mode.transition(Mode::Pairing)?;
         if let Some(usb) = &mut self.usb {
-            usb.release_console()
+            usb.clear_receivers()
         }
+        self.s.channels.gazell.clear();
         let previous = self.pair.take();
         self.status = if bind { Msg::Recheck } else { Msg::Reading };
         self.publish();
@@ -269,6 +382,9 @@ impl Worker {
         }
         if result.is_err() {
             self.status = Msg::Empty
+        } else if bind {
+            // The verified binding is a user action. Rebuild only after leaving Pairing.
+            self.sample(|| Poll::Manual);
         }
         result
     }
@@ -363,6 +479,7 @@ impl Worker {
             Action::Pause => {
                 self.s.mode.transition(Mode::VialPaused)?;
                 self.usb = None;
+                self.s.channels.gazell.clear();
                 self.pair = None;
                 self.status = Msg::Empty;
                 self.publish();
@@ -372,9 +489,9 @@ impl Worker {
             }
             Action::Resume => {
                 self.s.mode.transition(Mode::Monitoring)?;
-                self.refresh()
+                self.sample(|| Poll::Manual)
             }
-            Action::Refresh => self.refresh(),
+            Action::Refresh => self.sample(|| Poll::Manual),
             Action::Inspect { ids } => self.pair_action(ids, false)?,
             Action::Bind { ids } => self.pair_action(ids, true)?,
             Action::Save { mut config } => {
@@ -432,7 +549,12 @@ impl Worker {
                 Duration::from_secs(3600)
             };
             match rx.recv_timeout(timeout) {
+                Ok(Work::Firmware(request, tx)) => {
+                    let result = self.firmware(request);
+                    let _ = tx.send(result);
+                }
                 Ok(Work::Request(a, response)) => {
+                    self.fw.invalidate();
                     let result = self.handle(a).map_err(|msg| {
                         let text = msg.text(self.s.locale);
                         if msg == Msg::Browser {
@@ -449,7 +571,18 @@ impl Worker {
                         let _ = tx.send(result);
                     }
                 }
-                Ok(Work::Plug) => self.due = Instant::now() + Duration::from_millis(90),
+                Ok(Work::Panel { home, opened }) => {
+                    let previous = self.panel_visible;
+                    self.panel_visible = home;
+                    if home && !previous {
+                        self.sample(|| if opened { Poll::Opened } else { Poll::Visible });
+                    }
+                }
+                Ok(Work::Plug) => {
+                    self.fw.invalidate();
+                    let _ = self.app.emit("firmware-change", ());
+                    self.due = Instant::now() + Duration::from_millis(90)
+                }
                 Ok(Work::Ble(key, result))
                     if self.s.mode.polls() && self.pending_ble.as_ref() == Some(&key) =>
                 {
@@ -619,7 +752,13 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![snapshot, perform, window::panel])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            perform,
+            firmware,
+            cancel_unlock,
+            window::panel
+        ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let demo = cfg!(debug_assertions) && std::env::args().any(|a| a == "--mock");
@@ -649,6 +788,7 @@ pub fn run() {
             let config_loaded = s.error.is_empty();
             let (tx, rx) = mpsc::channel();
             app.manage(Control {
+                cancel: AtomicBool::new(false),
                 tx: tx.clone(),
                 last: Mutex::new(Snapshot {
                     locale: s.locale,
@@ -658,9 +798,12 @@ pub fn run() {
             app.manage(window::Panel::default());
             tray::install(app, s.locale)?;
             let (ble_tx, ble_rx) = mpsc::sync_channel::<ble::Request>(1);
+            let ble_gate = Arc::new(Mutex::new(()));
             if !demo {
+                let gate = ble_gate.clone();
                 thread::spawn(move || {
                     while let Ok(key) = ble_rx.recv() {
+                        let Ok(_guard) = gate.lock() else { break };
                         let scan = ble::System.scan(&key);
                         if tx.send(Work::Ble(key, scan)).is_err() {
                             break;
@@ -669,6 +812,8 @@ pub fn run() {
                 });
             }
             let worker = Worker {
+                fw: Default::default(),
+                ble_gate,
                 app: app.handle().clone(),
                 path,
                 s,
@@ -681,6 +826,7 @@ pub fn run() {
                 ble_tx,
                 pending_ble: None,
                 due: Instant::now(),
+                panel_visible: false,
                 #[cfg(debug_assertions)]
                 demo_bound: None,
                 config_loaded,

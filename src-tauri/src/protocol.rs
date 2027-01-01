@@ -75,21 +75,42 @@ pub fn plan(expected: [Address; 2], actual: [Address; 2]) -> Result<Option<Comma
     Ok(Some(Command::Set(keyboard)))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadioSample {
+    Packet(i8),
+    Quiet { connected: Option<bool> },
+}
+
 /// Optional FF31:74 Console output, separate from FF60:61. Lines can span reports.
 #[derive(Default)]
 pub struct RssiLog(Vec<u8>);
 impl RssiLog {
-    pub fn feed(&mut self, chunk: &[u8], sample: &mut Option<i8>) {
+    fn parse(line: &str) -> Option<RadioSample> {
+        let row = line.strip_prefix("GZLL RSSI ")?;
+        if let Some(rest) = row.strip_prefix("no packets") {
+            if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+                return None;
+            }
+            let connected = rest.split_ascii_whitespace().find_map(|field| match field {
+                "connected=0" => Some(false),
+                "connected=1" => Some(true),
+                _ => None,
+            });
+            return Some(RadioSample::Quiet { connected });
+        }
+        let (last, _) = row.strip_prefix("last=")?.split_once(" avg=")?;
+        let dbm = last.parse::<i8>().ok()?;
+        (dbm < 0).then_some(RadioSample::Packet(dbm))
+    }
+
+    pub fn feed(&mut self, chunk: &[u8], mut observe: impl FnMut(RadioSample)) {
         for &b in chunk {
             match b {
                 0 => (),
                 b'\n' => {
-                    *sample = std::str::from_utf8(&self.0)
-                        .ok()
-                        .and_then(|line| line.strip_prefix("GZLL RSSI last="))
-                        .and_then(|row| row.split_once(" avg="))
-                        .and_then(|(v, _)| v.parse::<i8>().ok())
-                        .filter(|v| *v < 0);
+                    if let Some(sample) = std::str::from_utf8(&self.0).ok().and_then(Self::parse) {
+                        observe(sample);
+                    }
                     self.0.clear();
                 }
                 _ if self.0.len() < 128 => self.0.push(b),
@@ -106,19 +127,34 @@ mod tests {
     #[test]
     fn fragmented_console_data_expires_on_no_packets() {
         let mut log = RssiLog::default();
-        let mut sample = None;
-        log.feed(b"GZLL RSSI last=-5", &mut sample);
-        assert_eq!(sample, None);
+        let mut samples = vec![];
+        log.feed(b"GZLL RSSI last=-5", |v| samples.push(v));
+        assert!(samples.is_empty());
         log.feed(
             b"8 avg=-60 min=-70 max=-48 ch=1 n=4 ms=2000 drop=0\n\0",
-            &mut sample,
+            |v| samples.push(v),
         );
-        assert_eq!(sample, Some(-58));
         log.feed(
-            b"GZLL RSSI no packets connected=1 ms=2000 drop=0\n",
-            &mut sample,
+            b"other log\nGZLL RSSI no packets connected=1 ms=2000\n",
+            |v| samples.push(v),
         );
-        assert_eq!(sample, None);
+        log.feed(
+            b"GZLL RSSI no packets ms=2000 connected=0\r\nGZLL RSSI no packets\n",
+            |v| samples.push(v),
+        );
+        assert_eq!(
+            samples,
+            [
+                RadioSample::Packet(-58),
+                RadioSample::Quiet {
+                    connected: Some(true)
+                },
+                RadioSample::Quiet {
+                    connected: Some(false)
+                },
+                RadioSample::Quiet { connected: None },
+            ]
+        );
     }
     #[test]
     fn wire_and_reports() {

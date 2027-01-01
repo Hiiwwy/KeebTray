@@ -1,3 +1,4 @@
+import { firmwarePage } from "./firmware.mjs";
 import { t, translate } from "./i18n.mjs";
 const { core: { invoke }, event: { listen } } = window.__TAURI__;
 const $ = id => document.getElementById(id);
@@ -5,9 +6,9 @@ const text = (id, value) => { $(id).textContent = value; };
 const ids = () => [$("kb").value, $("rx").value];
 let data, page = "Home", pending = false, progress = "", lastConfig = "", localError = "";
 
-// One floating listbox for the five triggers. Focus stays on the combobox.
+// One floating listbox for static and per-model triggers. Focus stays on the combobox.
 const menu = $("choices");
-const lists = new Map();
+const lists = new WeakMap();
 let picker = null, cursor = 0;
 
 function closeMenu() {
@@ -51,14 +52,16 @@ function bindOptions(button, entries) {
   if (picker === button) closeMenu();
   lists.set(button, entries);
 }
+const roles = () => [["keyboard",t("keyboard")],["receiver",t("receiver")]];
+let manualRole = false;
 function candidates() {
-  return data.devices.filter(d => !d.registered && d.model.role === "keyboard");
+  return data.devices.filter(d => !d.registered);
 }
 function fillModel(id) {
   const device = candidates().find(d => d.id === id);
   if (!device) return;
   const fields = $("add").elements;
-  selectValue($("role"), "keyboard");
+  if (!manualRole) selectValue($("role"), device.model.role);
   const {name,vid,pid} = device.model;
   let short = "";
   for (const ch of name) {
@@ -173,19 +176,21 @@ function commit(index) {
   }
   closeMenu();
   if (button === $("detect")) return fillModel(value);
+  if (button === $("role")) manualRole = true;
   if (button.value === value) return;
   selectValue(button, value);
   button.dispatchEvent(new Event("input", {bubbles:true}));
   button.dispatchEvent(new Event("change", {bubbles:true}));
 }
-for (const button of document.querySelectorAll(".picker")) {
+function initPicker(button) {
   button.setAttribute("role", "combobox");
   button.setAttribute("aria-expanded", "false");
   button.setAttribute("aria-controls", menu.id);
   button.innerHTML = '<span></span><svg aria-hidden="true"><use href="#chevron"/></svg>';
   button.onclick = () => picker === button ? closeMenu() : openMenu(button);
+  bindPickerKeys(button);
 }
-for (const button of document.querySelectorAll(".picker, #detect")) {
+function bindPickerKeys(button) {
   button.onkeydown = e => {
     if (["ArrowDown","ArrowUp","Home","End"].includes(e.key)) {
       e.preventDefault();
@@ -198,6 +203,11 @@ for (const button of document.querySelectorAll(".picker, #detect")) {
     } else if (e.key === "Tab") closeMenu();
   };
 }
+for (const button of document.querySelectorAll(".picker")) initPicker(button);
+$("models").onscroll = () => {
+  if (picker && $("models").contains(picker)) closeMenu();
+};
+bindPickerKeys($("detect"));
 menu.onmousedown = e => e.preventDefault();
 document.addEventListener("pointerdown", e => {
   if (picker && !picker.contains(e.target) && !menu.contains(e.target)) closeMenu();
@@ -208,8 +218,10 @@ window.addEventListener("blur", closeMenu);
 const scenes = () => [["radio","2.4G"], ["usb",t("wiredDemo")], ["ble",t("bleDemo")], ["idle",t("sleep")],
   ["low",t("lowDemo")], ["unknown",t("unknown")], ["offline",t("offlineDemo")], ["dual",t("dual")], ["triple",t("triple")]];
 
-$("add").addEventListener("formdata", e => e.formData.set("role", $("role").value));
-$("add").onreset = () => selectValue($("role"), "keyboard");
+$("add").onreset = () => {
+  manualRole = false;
+  selectValue($("role"), "keyboard");
+};
 
 function syncStepper(input) {
   const value = input.valueAsNumber;
@@ -350,20 +362,22 @@ function drawHome(s, paused, locked) {
 function drawPair(s, paused, locked) {
   for (const [id,role] of [["kb","keyboard"],["rx","receiver"]]) {
     const list = s.devices.filter(d => d.model.role === role);
+    if (role === "receiver") list.sort((a,b) => Number(b.registered) - Number(a.registered));
     const entries = list.map(({id, model:m, registered},i) => [id, (list.length > 1 ? (i+1) + ". " : "") + m.vid + ":" + m.pid + " · " + m.name.replace(new RegExp(" " + t("receiver") + "$"), "") + (registered ? "" : " · " + t("unregistered"))]);
     choices($(id), entries.length ? entries : [["",t("noDevice")]], $(id).value);
     $(id).disabled = locked || paused || !list.length;
   }
-  const pair = s.preview?.ids.every((id, i) => id === ids()[i]) ? s.preview : null;
+  const needsRegistration = s.devices.some(d => d.id === $("rx").value && !d.registered);
+  const pair = !needsRegistration && s.preview?.ids.every((id, i) => id === ids()[i]) ? s.preview : null;
   text("kid", pair?.keyboard || "—");
   text("rid", pair?.receiver || "—");
   $("Pair").classList.toggle("matched", !!pair?.matched);
-  $("read").disabled = locked || paused || !ids().every(Boolean);
+  $("read").disabled = locked || paused || needsRegistration || !ids().every(Boolean);
   $("bind").disabled = locked || paused || !pair || pair.matched;
   $("scan").disabled = locked || paused;
   text("bind", pair?.matched ? t("bound") : t("bind"));
   const hint = ids().every(Boolean) ? t("pairHint") : t("plug");
-  const message = paused ? t("resumeFirst") : progress || (pair || !s.preview ? s.status : "") || hint;
+  const message = paused ? t("resumeFirst") : needsRegistration ? t("registerRx") : progress || (pair || !s.preview ? s.status : "") || hint;
   text("progress", (s.mock && !message.startsWith(t("demo")) ? t("demo") + " · " : "") + message);
 }
 function settings(s, reset = false) {
@@ -392,13 +406,27 @@ function settings(s, reset = false) {
     text("saved",s.mock ? t("demoOnly") : "");
   } else if (JSON.parse(lastConfig).autostart !== c.autostart) $("auto").checked = c.autostart;
   lastConfig = key;
+  if (picker && $("models").contains(picker)) closeMenu();
   $("models").replaceChildren(...[...s.builtins,...c.custom].map((m,index) => {
     const row = document.createElement("li");
     for (const [tag,value] of [["strong",m.name],["span",m.role==="keyboard"?t("keyboard"):t("receiver")],["code",m.vid+":"+m.pid]]) {
       const el = document.createElement(tag); el.textContent = value; el.title = value; row.append(el);
     }
-    if (m.name.endsWith(t("receiver"))) row.querySelector("span").remove();
-    if (index >= s.builtins.length) {
+    const label = row.querySelector("span");
+    if (index < s.builtins.length) {
+      if (m.role === "receiver" && m.name.endsWith(t("receiver"))) label.remove();
+    } else {
+      const role = document.createElement("button");
+      role.type = "button";
+      role.className = "picker model-role";
+      role.setAttribute("aria-label", m.name + " · " + t("type"));
+      initPicker(role);
+      choices(role, roles(), m.role);
+      role.onchange = async () => {
+        const custom = c.custom.map(x => x === m ? {...x, role: role.value} : x);
+        if (!await saveModels(custom, false)) selectValue(role, m.role);
+      };
+      label.replaceWith(role);
       const btn = document.createElement("button"); btn.className = "plain"; btn.textContent = t("remove");
       btn.onclick = () => saveModels(c.custom.filter(x => x !== m));
       row.append(btn);
@@ -408,7 +436,7 @@ function settings(s, reset = false) {
 }
 function render() {
   if (!data) return;
-  const paused = data.mode === "VialPaused", locked = pending || data.mode === "Pairing";
+  const paused = data.mode === "VialPaused", locked = pending || data.mode === "Pairing" || data.mode === "Flashing";
   drawHome(data, paused, locked); drawPair(data, paused, locked);
   if (page === "Settings") settings(data);
   for (const el of document.querySelectorAll('[data-view="Home"],[role="tab"],#save,#language button,#add button,#models button')) el.disabled = locked;
@@ -424,13 +452,15 @@ function render() {
 }
 function update(s) {
   if (data && s.revision < data.revision) return;
+  const pauseChanged = data && (s.mode === "VialPaused") !== (data.mode === "VialPaused");
   data = s;
+  if (pauseChanged && page === "Settings" && !$("firmware").hidden) showFirmware(true);
   if (translate(s.locale)) {
     closeMenu();
     menu.replaceChildren();
     menu.removeAttribute("aria-label");
     progress = localError = lastConfig = "";
-    choices($("role"), [["keyboard",t("keyboard")],["receiver",t("receiver")]], $("role").value || "keyboard");
+    choices($("role"), roles(), $("role").value || "keyboard");
     settings(s, true);
     document.querySelector("main").hidden = false;
   }
@@ -447,29 +477,31 @@ async function run(kind, args = {}) {
   } catch (e) { localError = String(e); return false; }
   finally { pending = false; render(); }
 }
-async function saveModels(custom) {
+async function saveModels(custom, scroll = true) {
   text("saved","");
   const result = await run("Save",{config:{...data.config, custom}});
   if (result) {
     text("saved", data.mock ? t("demoModels") : t("modelsSaved"));
-    $("models").scrollTop = $("models").scrollHeight;
+    if (scroll) $("models").scrollTop = $("models").scrollHeight;
   }
   return result;
 }
+const showFirmware = firmwarePage(choices, () => data, value => {pending = value; render();}, update);
 function navigate(view) {
   document.querySelector(".alias")?.blur();
   closeMenu();
-  page = view; localError = "";
+  page = view === "Firmware" ? "Settings" : view; localError = "";
+  if (page !== "Settings") showFirmware(false);
   for (const el of document.querySelectorAll("main>section")) el.hidden = el.id !== page;
   window.scrollTo(0, 0);
   if (page === "Settings" && data) {
-    selectTab($("generalTab"));
+    selectTab($(view === "Firmware" ? "firmwareTab" : "generalTab"));
     settings(data,true);
   }
   render();
 }
 
-const tabs = [$("generalTab"), $("modelsTab")];
+const tabs = [$("generalTab"), $("modelsTab"), $("firmwareTab")];
 function selectTab(tab) {
   closeMenu();
   const catalog = tab === $("modelsTab");
@@ -479,7 +511,10 @@ function selectTab(tab) {
     item.tabIndex = selected ? 0 : -1;
     $(item.getAttribute("aria-controls")).hidden = !selected;
   }
-  $("save").hidden = catalog;
+  const flash = tab === $("firmwareTab");
+  $("save").hidden = tab !== $("generalTab");
+  document.querySelector("#Settings .footnote").hidden = flash;
+  showFirmware(flash);
   $("modelHint").hidden = !catalog;
   $("bleError").hidden = catalog;
   text("saved", !catalog && data?.mock ? t("demoOnly") : "");
@@ -490,7 +525,8 @@ for (const tab of tabs) {
   tab.onkeydown = e => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    const next = e.key === "Home" ? tabs[0] : e.key === "End" ? tabs[1] : tabs.find(item => item !== tab);
+    const next = e.key === "Home" ? tabs[0] : e.key === "End" ? tabs.at(-1) :
+      tabs[(tabs.indexOf(tab) + (e.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length];
     selectTab(next);
     next.focus();
   };
@@ -517,7 +553,7 @@ function validForm(form) {
 $("add").onsubmit = async e => {
   e.preventDefault();
   if (!validForm(e.currentTarget)) return;
-  const fields = Object.fromEntries(new FormData($("add")));
+  const fields = {...Object.fromEntries(new FormData($("add"))), role: $("role").value};
   if (await saveModels([...data.config.custom,fields])) $("add").reset();
 };
 $("prefs").onsubmit = async e => {
@@ -533,7 +569,7 @@ document.addEventListener("keydown", e => {
     closeMenu();
     return;
   }
-  if (e.key === "Escape" && !e.repeat && !pending && data?.mode !== "Pairing") invoke("panel",{view:page === "Home" ? "Hide" : "Home"});
+  if (e.key === "Escape" && !e.repeat && !pending && data?.mode !== "Pairing" && data?.mode !== "Flashing") invoke("panel",{view:page === "Home" ? "Hide" : "Home"});
 });
 try {
   await listen("glass", e => { document.documentElement.dataset.glass = String(e.payload); });

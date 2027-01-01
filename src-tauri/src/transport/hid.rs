@@ -1,5 +1,6 @@
 use crate::config::{Model, Role};
 use crate::i18n::Msg;
+use crate::polling::{Poll, Receiver};
 use crate::protocol::{self, Address, Command, Reply};
 use crate::state::{address_key, Channels, Device, DeviceItem, Link, Preview};
 use hidapi::{BusType, HidApi, HidDevice};
@@ -39,6 +40,11 @@ fn matches(d: &hidapi::DeviceInfo, m: &Model) -> bool {
     ) && format!("{:04X}", d.vendor_id()) == m.vid
         && format!("{:04X}", d.product_id()) == m.pid
 }
+fn endpoint_id(d: &hidapi::DeviceInfo) -> String {
+    let mut hash = DefaultHasher::new();
+    (d.path(), d.vendor_id(), d.product_id(), d.serial_number()).hash(&mut hash);
+    format!("{:016x}", hash.finish())
+}
 fn enumerate(api: &mut HidApi, models: &[Model]) -> Result<Vec<Endpoint>> {
     api.refresh_devices().map_err(|_| Msg::UsbScan)?;
     let mut list = vec![];
@@ -50,9 +56,7 @@ fn enumerate(api: &mut HidApi, models: &[Model]) -> Result<Vec<Endpoint>> {
         ) {
             continue;
         }
-        let mut hash = DefaultHasher::new();
-        (d.path(), d.vendor_id(), d.product_id(), d.serial_number()).hash(&mut hash);
-        let id = format!("{:016x}", hash.finish());
+        let id = endpoint_id(d);
         list.push(Endpoint {
             device: Device::candidate(
                 models,
@@ -134,23 +138,24 @@ struct Console {
     log: protocol::RssiLog,
 }
 impl Console {
-    fn drain(&mut self) -> hidapi::HidResult<Option<i8>> {
+    fn drain(&mut self, receiver: &mut Receiver) -> hidapi::HidResult<()> {
         let mut buf = [0u8; 64];
-        let mut sample = None;
         // Never block Raw HID on diagnostic traffic or reuse an earlier sample.
         for _ in 0..64 {
             let n = self.device.read_timeout(&mut buf, 0)?;
             if n == 0 {
-                return Ok(sample);
+                break;
             }
-            self.log.feed(&buf[..n], &mut sample)
+            self.log
+                .feed(&buf[..n], |sample| receiver.observe(Instant::now(), sample));
         }
-        Ok(None)
+        Ok(())
     }
 }
 pub struct Usb {
     api: HidApi,
     consoles: HashMap<String, Console>,
+    receivers: HashMap<String, Receiver>,
     // Cache failures too: a non-responsive keyboard is not probed every tick.
     keyboards: HashMap<String, Option<String>>,
 }
@@ -158,12 +163,33 @@ impl Usb {
     pub fn new() -> Result<Self> {
         Ok(Self {
             consoles: HashMap::new(),
+            receivers: HashMap::new(),
             keyboards: HashMap::new(),
             api: HidApi::new().map_err(|_| Msg::HidInit)?,
         })
     }
-    pub fn release_console(&mut self) {
-        self.consoles.clear()
+    pub fn release_consoles(&mut self) {
+        // Preserve queued activity evidence without triggering a monitor refresh.
+        for (key, mut console) in self.consoles.drain() {
+            if let Some(rx) = self.receivers.get_mut(&key) {
+                let _ = console.drain(rx);
+            }
+        }
+    }
+    pub fn last_console(&self, d: &hidapi::DeviceInfo) -> Option<protocol::RadioSample> {
+        self.receivers.get(&endpoint_id(d))?.last_console
+    }
+    pub fn clear_receivers(&mut self) {
+        self.consoles.clear();
+        self.receivers.clear();
+    }
+    pub fn next_probe(&self, visible: bool) -> Option<Instant> {
+        let now = Instant::now();
+        self.receivers
+            .values()
+            .filter_map(|r| r.deadline(visible))
+            .filter(|at| *at > now)
+            .min()
     }
     fn console_path(&self, all: &[Endpoint], rx: &Endpoint) -> Option<CString> {
         let model = &rx.device.model;
@@ -190,9 +216,10 @@ impl Usb {
         }
         Some(path.into())
     }
-    fn rssi(&mut self, key: &str, path: CString) -> Option<i8> {
+    fn read_console(&mut self, key: &str, path: CString, receiver: &mut Receiver) -> Option<()> {
         if self.consoles.get(key).is_none_or(|c| c.path != path) {
             self.consoles.remove(key);
+            receiver.console_unavailable();
             self.consoles.insert(
                 key.into(),
                 Console {
@@ -202,8 +229,8 @@ impl Usb {
                 },
             );
         }
-        match self.consoles.get_mut(key)?.drain() {
-            Ok(sample) => sample,
+        match self.consoles.get_mut(key)?.drain(receiver) {
+            Ok(()) => Some(()),
             Err(_) => {
                 self.consoles.remove(key);
                 None
@@ -229,10 +256,16 @@ impl Usb {
         }
         hints
     }
-    pub fn sample(&mut self, models: &[Model]) -> Result<(Vec<Device>, Channels, Msg)> {
+    pub fn sample(
+        &mut self,
+        models: &[Model],
+        poll: impl Fn() -> Poll,
+    ) -> Result<(Vec<Device>, Channels, Msg)> {
         let all = enumerate(&mut self.api, models)?;
         let mut c = Channels::default();
         let mut error = Msg::Empty;
+        // Only reinsert currently registered, present receiver endpoints.
+        let mut previous = std::mem::take(&mut self.receivers);
         let mut active_consoles = vec![];
         for e in &all {
             let Some(role) = e.device.monitored_role() else {
@@ -262,34 +295,42 @@ impl Usb {
                 }
                 Role::Receiver => {
                     c.receiver = true;
-                    let h = match e.open(&self.api) {
-                        Ok(h) => h,
-                        Err(s) => {
-                            error = s;
-                            continue;
-                        }
-                    };
-                    let Ok(Reply::Percent(p)) = query(&h, Command::Battery, 550) else {
-                        continue;
-                    };
-                    // F2 is local. Read fresh after each successful F3, including after rebind.
-                    let address = match query(&h, Command::Receiver, 550) {
-                        Ok(Reply::Id(a)) => address_key(a),
-                        _ => None,
-                    };
-                    drop(h);
-                    let rssi = self.console_path(&all, e).and_then(|path| {
+                    let mut receiver = previous.remove(id).unwrap_or_default();
+                    receiver.begin_sample();
+                    // Read Console even in standby, before deciding whether to
+                    // open Raw HID. Its samples can both suppress and trigger F3.
+                    let console = self
+                        .console_path(&all, e)
+                        .and_then(|path| self.read_console(id, path, &mut receiver));
+                    if console.is_some() {
                         active_consoles.push(id);
-                        self.rssi(id, path)
+                    } else {
+                        receiver.console_unavailable();
+                    }
+                    // Check idle per receiver: earlier HID transactions can cross 20 s.
+                    receiver.refresh(Instant::now(), poll(), || {
+                        let h = e.open(&self.api).map_err(|s| error = s).ok()?;
+                        let Reply::Percent(p) = query(&h, Command::Battery, 550).ok()? else {
+                            return None;
+                        };
+                        // F2 is local. Read fresh after each successful F3, including after rebind.
+                        let address = match query(&h, Command::Receiver, 550) {
+                            Ok(Reply::Id(a)) => address_key(a),
+                            _ => None,
+                        };
+                        Some((p, address))
                     });
-                    c.gazell.push(DeviceItem {
-                        key: id.clone(),
-                        link: Link::Gazell,
-                        battery: Some(p),
-                        address,
-                        rssi,
-                        ..Default::default()
-                    });
+                    if receiver.battery.is_some() {
+                        c.gazell.push(DeviceItem {
+                            key: id.clone(),
+                            link: Link::Gazell,
+                            battery: receiver.battery,
+                            address: receiver.address.clone(),
+                            rssi: receiver.rssi,
+                            ..Default::default()
+                        });
+                    }
+                    self.receivers.insert(id.clone(), receiver);
                 }
             }
         }
@@ -308,7 +349,7 @@ impl Usb {
         let all = enumerate(&mut self.api, models)?;
         let pick = |i: usize, role| {
             all.iter()
-                .find(|e| e.device.id == ids[i] && e.device.model.role == role)
+                .find(|e| e.device.id == ids[i] && e.device.pairable_as(role))
                 .cloned()
                 .ok_or(Msg::Reselect)
         };

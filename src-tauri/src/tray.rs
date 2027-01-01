@@ -16,6 +16,7 @@ struct Items {
     toggle: MenuItem<Wry>,
     vial: MenuItem<Wry>,
     pair: MenuItem<Wry>,
+    firmware: MenuItem<Wry>,
     start: CheckMenuItem<Wry>,
     exit: MenuItem<Wry>,
 }
@@ -306,6 +307,7 @@ pub fn install(app: &tauri::App, l: Locale) -> tauri::Result<()> {
     let toggle = item("toggle", l.pick("打开 / 隐藏面板", "Show / Hide Panel"))?;
     let vial = item("vial", l.pick("前往 Vial 改键", "Open Vial"))?;
     let pair = item("pair", l.pick("2.4G 接收器配对", "Pair 2.4G Receiver"))?;
+    let firmware = item("firmware", l.pick("固件烧录", "Flash Firmware"))?;
     let start = CheckMenuItem::with_id(
         app,
         "start",
@@ -318,7 +320,9 @@ pub fn install(app: &tauri::App, l: Locale) -> tauri::Result<()> {
     let line = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&summary, &line, &toggle, &vial, &pair, &start, &exit],
+        &[
+            &summary, &line, &toggle, &vial, &pair, &firmware, &start, &exit,
+        ],
     )?;
     app.manage(Items {
         gauge: std::sync::Mutex::new(Gauge::Offline),
@@ -326,6 +330,7 @@ pub fn install(app: &tauri::App, l: Locale) -> tauri::Result<()> {
         toggle,
         vial,
         pair,
+        firmware,
         start,
         exit,
     });
@@ -345,7 +350,13 @@ pub fn install(app: &tauri::App, l: Locale) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| {
             let control = app.state::<Control>();
+            if control.flashing() {
+                return;
+            }
             match event.id.as_ref() {
+                "firmware" if !control.busy() && !control.paused() => {
+                    window::panel(app.clone(), View::Firmware)
+                }
                 "toggle" => window::toggle(app),
                 "pair" => window::panel(app.clone(), View::Pair),
                 "start" => control.send(Action::ToggleStart),
@@ -388,8 +399,15 @@ pub fn update(app: &AppHandle, s: &Snapshot) {
     } else {
         l.pick("前往 Vial 改键", "Open Vial")
     });
-    let _ = items.vial.set_enabled(s.mode != Mode::Pairing);
-    let _ = items.exit.set_enabled(s.mode != Mode::Pairing);
+    let free = !matches!(s.mode, Mode::Flashing | Mode::Pairing);
+    let _ = items
+        .firmware
+        .set_text(l.pick("固件烧录", "Flash Firmware"));
+    let _ = items.firmware.set_enabled(s.mode.polls());
+    let _ = items.toggle.set_enabled(s.mode != Mode::Flashing);
+    let _ = items.start.set_enabled(s.mode != Mode::Flashing);
+    let _ = items.vial.set_enabled(free);
+    let _ = items.exit.set_enabled(free);
     let _ = items.pair.set_enabled(s.mode.polls());
     let _ = items.start.set_checked(s.config.autostart);
 }

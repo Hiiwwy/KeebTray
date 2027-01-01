@@ -1,6 +1,6 @@
 #![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
 #[cfg(any(windows, target_os = "macos"))]
-use keebtray::{ble_policy, config, i18n, protocol, state};
+use keebtray::{ble_policy, config, i18n, polling, protocol, state, vfw};
 #[cfg(any(windows, target_os = "macos"))]
 mod desktop;
 #[cfg(any(windows, target_os = "macos"))]

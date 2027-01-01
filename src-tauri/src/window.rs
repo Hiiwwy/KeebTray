@@ -18,6 +18,7 @@ pub enum View {
     Home,
     Pair,
     Settings,
+    Firmware,
     Hide,
     SyncAppearance,
 }
@@ -241,7 +242,7 @@ fn layout(app: &AppHandle, view: View) {
     let scale = m.scale_factor();
     let (width, height) = match view {
         View::Pair => (316., 268.),
-        View::Settings => (316., 344.),
+        View::Settings | View::Firmware => (316., 344.),
         View::Home => (316., app.state::<Control>().home_height()),
         View::Hide | View::SyncAppearance => return,
     };
@@ -314,11 +315,15 @@ pub fn panel(app: AppHandle, view: View) {
         let _ = w.emit("glass", app.state::<Panel>().glass.load(Ordering::Acquire));
         return;
     }
-    if app.state::<Control>().busy() && !matches!(view, View::Pair) {
+    if app.state::<Control>().flashing()
+        || (app.state::<Control>().busy() && !matches!(view, View::Pair))
+    {
         return;
     }
     if matches!(view, View::Hide) {
-        let _ = w.hide();
+        if w.hide().is_ok() {
+            app.state::<Control>().panel(false, false);
+        }
         return;
     }
     app.state::<Panel>()
@@ -329,8 +334,12 @@ pub fn panel(app: AppHandle, view: View) {
         .store(matches!(view, View::Home), Ordering::Release);
     layout(&app, view);
     let _ = w.emit("view", view);
-    let _ = w.show();
-    let _ = w.set_focus();
+    let opened = !w.is_visible().unwrap_or(true);
+    if w.show().is_ok() {
+        app.state::<Control>()
+            .panel(matches!(view, View::Home), opened);
+        let _ = w.set_focus();
+    }
 }
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -364,8 +373,8 @@ pub fn event(w: &tauri::Window, event: &WindowEvent) {
         }
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            if !w.state::<Control>().busy() {
-                let _ = w.hide();
+            if !w.state::<Control>().busy() && w.hide().is_ok() {
+                w.state::<Control>().panel(false, false);
             }
         }
         WindowEvent::Focused(false) => {
@@ -376,8 +385,9 @@ pub fn event(w: &tauri::Window, event: &WindowEvent) {
                 if !window.state::<Panel>().pair.load(Ordering::Acquire)
                     && !window.state::<Control>().busy()
                     && !window.is_focused().unwrap_or(true)
+                    && window.hide().is_ok()
                 {
-                    let _ = window.hide();
+                    window.state::<Control>().panel(false, false);
                 }
             });
         }

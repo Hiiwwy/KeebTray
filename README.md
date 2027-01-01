@@ -20,6 +20,7 @@ Captured on Windows 11 in demo mode. The scene picker is hidden in release build
 
 - **Check battery at a glance.** The emerald tray gauge adapts to the taskbar theme. Amber and red mark low and critical levels. Click for the translucent Windows 11 panel, with a solid fallback on older systems.
 - **Monitor up to three keyboards** over 2.4G Gazell, Bluetooth LE and USB. KeebTray automatically detects connected, paired BLE keyboards. A plugged-in receiver alone shows standby.
+- **Let the keyboard sleep.** With the panel hidden, KeebTray pauses automatic 2.4G battery checks during inactivity so the keyboard can enter light and deep sleep.
 - **Pair a Gazell receiver** even before registering a keyboard. The local address book learns model names and keeps your aliases. KeebTray reads the binding back after the receiver restarts.
 - **Open [Vial Web](https://vial.rocks)** in one click. KeebTray stops polling and releases its HID handles before launching the browser.
 - **Switch between English and Simplified Chinese.** Auto follows the system UI language, using English outside Chinese locales.
@@ -47,7 +48,7 @@ Click the battery icon to toggle the panel. Right-click for pairing, startup and
 | :---: | :---: |
 | ![Three keyboard connections](docs/screenshots/en-triple-dark.png) | ![Pair an unregistered keyboard](docs/screenshots/en-pair-dark.png) |
 
-1. **Add a model.** Kraze65 (`584C:65A5`) and the Magic-XKBD Gazell Receiver (`0833:0220`) are built in. For another compatible keyboard, connect it by USB, open **Settings → Models → Read**, check its name and VID/PID, then select **Add**.
+1. **Add a model.** Kraze65 (`584C:65A5`) and the Magic-XKBD Gazell Receiver (`0833:0220`) are built in. Connect another compatible wired keyboard or receiver via USB. Select **Settings → Models → Read**, check the type, name and VID/PID, then select **Add**. You can choose the type before or after reading. To correct a saved model, click **Keyboard** or **Receiver** beside its name. Changes save immediately. Register receivers before pairing.
 2. **Pair if needed.** Switch the keyboard to wired mode and leave only the target receiver of that model plugged in. Select **Pair Receiver → Read Both**. Check the ID endings before choosing **Bind Receiver**. **Binding replaces the receiver's address.** Only use compatible Gazell firmware. Wait for restart verification. If it times out, read both IDs again before attempting another write.
 3. **Name your keyboard.** Double-click the 2.4G name, edit it and press Enter. Automatic detection keeps the alias.
 4. **Remap keys.** Select **Open Vial**. When finished, disconnect the web device or close the tab, then select **Resume Monitoring** from the panel or tray.
@@ -60,6 +61,20 @@ Under **Settings → General**, select individual Bluetooth devices if auto-dete
 
 USB can show **Connected** without a battery reading. Wireless battery and signal availability depend on firmware. See the [firmware protocol and extension proposal](docs/firmware-telemetry-protocol.md) (Chinese).
 
+## USB firmware updates in v0.4.1
+
+Open **Settings → Firmware** or **Flash Firmware** in the tray. Disconnect other bootloaders. For a verified wired keyboard, confirm **Enter Bootloader** and hold the indicated matrix keys if locked. If wired identity cannot be established, follow the board's physical bootloader procedure.
+
+**Gazell receivers** have a separate entry in the device list. Leave just the target receiver plugged in. Turn the keyboard off or switch it to USB or BLE and keep 2.4G off until reboot. KeebTray checks for duplicate VID:PID, Console activity, battery replies and a local Vial identity before showing a receiver confirmation. It repeats the checks before the jump. The firmware routes each packet separately, so reconnecting at the last moment could still forward the jump to the keyboard. When in doubt, enter the bootloader physically.
+
+Match the original PID and chip. Three nRF52820 receivers share a UID. The two universal receivers share `584C:0020` but require different images for **nRF52820** and **nRF52833**. Production HMC bootloaders require the corresponding encrypted image. Update the receiver first, then unplug it before updating the wired keyboard.
+
+Choose a trusted local `.vfw`. KeebTray checks the container, payload SHA-256, one USB vibl (version 0 or 1) and all eight UID bytes. **A matching UID does not prove board or encryption compatibility.** Compare the USB name, VID:PID, UID, file and byte count. Check the board variant, partition size and plain/encrypted build before confirming. A wrong image can brick the device.
+
+Keep USB connected. Progress counts bytes sent. After reboot, KeebTray checks the responding Vial application's UID. Standard vibl has no on-chip verification. If interrupted, unplug the target, click refresh while disconnected, then follow the board's recovery instructions to start a fresh bootloader session. Never probe or retry an interrupted session. See the [protocol and limitations](docs/vibl-flashing-protocol.md).
+
+![Firmware in the Windows demo](docs/screenshots/firmware-en.png)
+
 ## Build and test
 
 On Windows, install stable Rust with the MSVC toolchain, Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK, and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). From the repository root run
@@ -71,7 +86,7 @@ cargo check --locked
 cargo run --locked -- --mock
 ```
 
-Quit any running instance before starting the demo. The debug-only `--mock` switch simulates devices and keeps changes in memory. It skips hardware access, notifications, startup changes and browser launches. Release builds exit when passed `--mock`.
+Quit any running instance before starting the demo. The debug-only `--mock` switch simulates devices and keeps changes in memory. It skips hardware access, notifications, startup changes and browser launches. Release builds exit when passed `--mock`. In the firmware picker, **Receiver · 2.4G online** demonstrates blocking and **Receiver · 2.4G offline** demonstrates the confirmed jump. In the demo, enter the bootloader, choose a simulated file, toggle **Mismatch** to test rejection, then **Match** to rehearse the confirmation and transfer.
 
 To build the [NSIS installer](https://v2.tauri.app/distribute/windows-installer/) from `src-tauri`, run
 
@@ -96,7 +111,7 @@ On macOS, install Xcode Command Line Tools and stable Rust, then use the same Ta
 
 </details>
 
-[CI](.github/workflows/ci.yml) checks Linux and Windows MSVC on pushes and pull requests. Push a matching version tag such as `v0.3.0` to run [Release](.github/workflows/release.yml), or supply an existing tag via **Run workflow**. It tests the tagged code and publishes the installer, portable ZIP, SHA-256 hashes and generated release notes.
+[CI](.github/workflows/ci.yml) checks Linux and Windows MSVC on pushes and pull requests. Push a matching version tag such as `v0.4.1` to run [Release](.github/workflows/release.yml), or supply an existing tag via **Run workflow**. It tests the tagged code and publishes the installer, portable ZIP, SHA-256 hashes and generated release notes.
 
 ## License
 

@@ -7,6 +7,7 @@ pub enum Mode {
     #[default]
     Monitoring,
     Pairing,
+    Flashing,
     VialPaused,
 }
 impl Mode {
@@ -15,8 +16,8 @@ impl Mode {
     }
     pub fn transition(&mut self, to: Self) -> Result<(), Msg> {
         match (*self, to) {
-            (Self::Monitoring, Self::Pairing | Self::VialPaused)
-            | (Self::VialPaused | Self::Pairing, Self::Monitoring) => {
+            (Self::Monitoring, Self::Flashing | Self::Pairing | Self::VialPaused)
+            | (Self::VialPaused | Self::Pairing | Self::Flashing, Self::Monitoring) => {
                 *self = to;
                 Ok(())
             }
@@ -123,6 +124,19 @@ impl Device {
         usb && page == 0xff60 && usage == 0x61
     }
 
+    // Role hints only. Both kinds of USB device expose the same Raw HID usage.
+    // The three IDs come from xl_studio/dongle/keymaps/{hmc_universal,kraze67,x80_g}.
+    fn receiver_hint(vid: u16, pid: u16, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        matches!((vid, pid), (0x584c, 0x0020 | 0x6721 | 0x8021))
+            || lower.ends_with("wireless_g")
+            || lower.contains("接收器")
+            || lower.contains("接收端")
+            || lower
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| matches!(word, "receiver" | "dongle" | "rx"))
+    }
+
     // Enumeration is passive. Only a registered model may enter background I/O.
     pub fn candidate(
         models: &[Model],
@@ -131,15 +145,21 @@ impl Device {
         pid: u16,
         product: Option<&str>,
     ) -> Self {
-        let (vid, pid) = (format!("{vid:04X}"), format!("{pid:04X}"));
-        let model = models.iter().find(|m| m.vid == vid && m.pid == pid);
+        let (vendor, product_id) = (format!("{vid:04X}"), format!("{pid:04X}"));
+        let model = models
+            .iter()
+            .find(|m| m.vid == vendor && m.pid == product_id);
         let registered = model.is_some();
         let model = model.cloned().unwrap_or_else(|| {
             let name = clean_name(product.unwrap_or_default());
             Model {
-                role: Role::Keyboard,
-                vid,
-                pid,
+                role: if Self::receiver_hint(vid, pid, &name) {
+                    Role::Receiver
+                } else {
+                    Role::Keyboard
+                },
+                vid: vendor,
+                pid: product_id,
                 name,
             }
         });
@@ -149,6 +169,12 @@ impl Device {
             registered,
         }
     }
+    // Unregistered keyboards may be read explicitly. A product string must
+    // never authorize using an unregistered receiver as a binding target.
+    pub fn pairable_as(&self, role: Role) -> bool {
+        self.model.role == role && (self.registered || role == Role::Keyboard)
+    }
+
     pub fn monitored_role(&self) -> Option<Role> {
         self.registered.then_some(self.model.role)
     }
@@ -194,10 +220,10 @@ impl Snapshot {
         let receiver = self
             .locale
             .pick("Magic-XKBD Gazell 接收器", "Magic-XKBD Gazell Receiver");
-        let keyboard = self.locale.pick("USB 键盘", "USB Keyboard");
+        let unnamed = self.locale.pick("USB 设备", "USB Device");
         for d in &mut self.devices {
             if !d.registered && d.model.name.is_empty() {
-                d.model.name = keyboard.into();
+                d.model.name = unnamed.into();
             } else if self.builtins.contains(&d.model) && d.model.role == Role::Receiver {
                 d.model.name = receiver.into();
             }
@@ -272,10 +298,11 @@ mod tests {
     #[test]
     fn exclusive_modes_gate_polling() {
         let mut mode = Mode::default();
-        for next in [Mode::VialPaused, Mode::Pairing] {
+        for next in [Mode::VialPaused, Mode::Pairing, Mode::Flashing] {
             assert!(mode.polls());
             mode.transition(next).unwrap();
             assert!(!mode.polls());
+            assert!(mode.transition(Mode::Flashing).is_err());
             assert!(mode.transition(Mode::Pairing).is_err());
             assert!(mode.transition(Mode::VialPaused).is_err());
             assert!(!mode.polls());
@@ -317,6 +344,39 @@ mod tests {
             Some(Role::Receiver)
         );
     }
+    #[test]
+    fn receiver_hints_are_passive_and_manual_roles_win() {
+        for (vid, pid, name) in [
+            (0x584c, 0x6721, None),
+            (0x584c, 0x8021, Some("X80 Wireless_G")),
+            (0x584c, 0x0020, None),
+            (0x1234, 1, Some("Kraze67 Wireless_G")),
+            (0x1234, 2, Some("2.4G RECEIVER")),
+            (0x1234, 3, Some("USB-Dongle")),
+            (0x1234, 4, Some("无线接收器")),
+        ] {
+            let d = Device::candidate(&[], "rx".into(), vid, pid, name);
+            assert_eq!(d.model.role, Role::Receiver);
+            assert_eq!(d.monitored_role(), None);
+            assert!(!d.pairable_as(Role::Receiver));
+            assert!(!d.pairable_as(Role::Keyboard));
+        }
+        let mut model = Device::candidate(&[], "k".into(), 0x584c, 0x8031, Some("X80_G"));
+        assert!(model.pairable_as(Role::Keyboard));
+        for role in [Role::Receiver, Role::Keyboard] {
+            model.model.role = role;
+            let d = Device::candidate(
+                std::slice::from_ref(&model.model),
+                "k".into(),
+                0x584c,
+                0x8031,
+                Some("USB Receiver"),
+            );
+            assert_eq!(d.monitored_role(), Some(role));
+            assert!(d.pairable_as(role));
+        }
+    }
+
     #[test]
     fn aliases_and_duplicate_links() {
         let mut s = Snapshot::default();
